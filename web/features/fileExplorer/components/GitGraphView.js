@@ -14,11 +14,12 @@ import GitCommitDetails from "./GitCommitDetails.js";
 import GitPushDialog from "./GitPushDialog";
 import { readGraphCache, writeGraphCache } from "../lib/gitGraphCache.js";
 import { useBackClose } from "@/shared/hooks/useBackClose";
+import { copyText } from "@/shared/utils/clipboard";
 
-const { ROW_HEIGHT: H, NODE_RADIUS: R, COLORS } = GIT_GRAPH_UI;
+const { ROW_HEIGHT: H, NODE_RADIUS: R, COLORS, GRAPH_PAD: PAD } = GIT_GRAPH_UI;
 const MID = H / 2;
 const short = (hash) => hash.slice(0, GIT_GRAPH_UI.SHORT_HASH);
-const copy = (text) => navigator.clipboard?.writeText(text).catch(() => {});
+const copy = (text) => copyText(text);
 // What a refresh compares: same signature means nothing visible changed, so the rows stay put.
 const signatureOf = ({ commits, head, uncommitted, hasMore }) =>
   `${head?.hash}|${head?.branch}|${uncommitted}|${hasMore}|${commits.map((c) => `${c.hash}:${c.refs.map((r) => r.name).join(",")}`).join(";")}`;
@@ -26,19 +27,20 @@ const signatureOf = ({ commits, head, uncommitted, hasMore }) =>
 // Lanes keep their full width while they fit the column, then squeeze down to the minimum.
 const laneWidthFor = (lanes) => Math.max(GIT_GRAPH_UI.MIN_LANE_WIDTH, Math.min(GIT_GRAPH_UI.LANE_WIDTH, GIT_GRAPH_UI.GRAPH_MAX_WIDTH / lanes));
 
-function GraphCell({ row, width, laneWidth: W, dashed }) {
-  const laneX = (i) => i * W + W / 2;
+function GraphCell({ row, width, laneWidth: W, dashed, current }) {
+  const laneX = (i) => PAD + i * W + W / 2;
   const curve = (a, b, y0, y1) => {
     const xa = laneX(a), xb = laneX(b), ym = (y0 + y1) / 2;
     return a === b ? `M${xa} ${y0}V${y1}` : `M${xa} ${y0}C${xa} ${ym} ${xb} ${ym} ${xb} ${y1}`;
   };
   const r = Math.min(R, W / 2 - 1);
   return (
-    <svg width={width * W} height={H} className="flex-shrink-0 block" aria-hidden="true">
+    <svg width={width * W + 2 * PAD} height={H} className="flex-shrink-0 block" aria-hidden="true">
       {row.top.map(([a, b, c], i) => <path key={`t${i}`} d={curve(a, b, 0, MID)} stroke={COLORS[c]} strokeWidth="2" fill="none" />)}
       {row.bottom.map(([a, b, c], i) => (
         <path key={`b${i}`} d={curve(a, b, MID, H)} stroke={COLORS[c]} strokeWidth="2" fill="none" strokeDasharray={dashed && a === row.col ? "3 3" : undefined} />
       ))}
+      {current && <circle cx={laneX(row.col)} cy={MID} r={GIT_GRAPH_UI.HEAD_RING_RADIUS} fill="none" stroke={COLORS[row.color]} strokeWidth={GIT_GRAPH_UI.HEAD_RING_STROKE} />}
       <circle cx={laneX(row.col)} cy={MID} r={r} fill={dashed ? "var(--bg)" : COLORS[row.color]} stroke={COLORS[row.color]} strokeWidth="2" />
     </svg>
   );
@@ -325,11 +327,11 @@ export default function GitGraphView({ workspace, fileBus, onShowChanges, onChan
                   tabIndex={0}
                   onClick={() => { vibrate(); wip ? onShowChanges?.() : setSelected(c.hash); }}
                   onContextMenu={(e) => openMenu(c.hash, e)}
-                  className="flex items-stretch pl-1 pr-3 hover:bg-surface-2 active:bg-surface-2 cursor-pointer select-none"
+                  className="flex items-stretch pr-3 hover:bg-surface-2 active:bg-surface-2 cursor-pointer select-none"
                   style={{ height: H }}
                 >
-                  <div className="overflow-hidden flex-shrink-0" style={{ width: Math.min(layout.width * laneWidth, GIT_GRAPH_UI.GRAPH_MAX_WIDTH) }}>
-                    <GraphCell row={row} width={layout.width} laneWidth={laneWidth} dashed={wip} />
+                  <div className="overflow-hidden flex-shrink-0" style={{ width: Math.min(layout.width * laneWidth, GIT_GRAPH_UI.GRAPH_MAX_WIDTH) + 2 * PAD }}>
+                    <GraphCell row={row} width={layout.width} laneWidth={laneWidth} dashed={wip} current={isHead} />
                   </div>
                   <div className="flex-1 min-w-0 flex flex-col justify-center pl-1.5">
                     <div className="flex items-center gap-1 min-w-0">
