@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { Check, Copy } from "@/shared/components/ui/Icon";
 import { openExternal } from "@/shared/utils/openExternal";
 import { vibrate } from "@/shared/utils/vibration";
+import { copyText } from "@/shared/utils/clipboard";
 
 // One markdown style set for every surface (AI chat, file viewer). The project has no
 // @tailwindcss/typography, so `prose` classes do nothing — each tag is styled here.
@@ -118,7 +119,7 @@ export const MARKDOWN_COMPONENTS = {
       e.stopPropagation();
       vibrate();
       const text = ref.current?.innerText || "";
-      try { navigator.clipboard.writeText(text); } catch {}
+      try { copyText(text); } catch {}
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     };

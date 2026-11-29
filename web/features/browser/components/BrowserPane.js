@@ -45,6 +45,7 @@ import { useBrowserBus } from "@/features/browser/hooks/useBrowserBus";
 import RemoteShell from "@/features/remote/components/RemoteShell";
 import BrowserControls from "@/features/browser/components/BrowserControls";
 import { BROWSER_INPUT } from "@/features/browser/constants/BROWSER_INPUT";
+import { copyText } from "@/shared/utils/clipboard";
 
 // Stable empty list: a selector returning a fresh [] every call makes
 // useSyncExternalStore re-render forever ("getSnapshot should be cached").
@@ -760,7 +761,7 @@ export default function BrowserPane({ busRef, connected = false, visible = true,
   }, [refreshNav]);
 
   const copyUrl = async () => {
-    if (activeTab?.url) await navigator.clipboard?.writeText?.(activeTab.url).catch(() => {});
+    if (activeTab?.url) await copyText(activeTab.url).catch(() => {});
   };
 
   const handleAddAnnotation = (ann) => {
@@ -1069,7 +1070,7 @@ export default function BrowserPane({ busRef, connected = false, visible = true,
               <button onClick={() => navigate(loadError.url)} className="px-3 py-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-brand text-xs font-medium">
                 {t("sites.browserPaneRetry")}
               </button>
-              <button onClick={() => navigator.clipboard?.writeText?.(loadError.url)} className="px-3 py-1.5 bg-surface-2 hover:bg-surface-3 text-text rounded-brand text-xs font-medium">
+              <button onClick={() => copyText(loadError.url)} className="px-3 py-1.5 bg-surface-2 hover:bg-surface-3 text-text rounded-brand text-xs font-medium">
                 {t("sites.browserPaneCopyAddress")}
               </button>
               <button onClick={() => setLoadError(null)} className="px-3 py-1.5 text-text-muted hover:text-text rounded-brand text-xs">
@@ -1160,13 +1161,13 @@ export default function BrowserPane({ busRef, connected = false, visible = true,
             {
               label: t("sites.browserCtxCopyLink"),
               icon: <Link2 size={13} />,
-              onPick: () => navigator.clipboard?.writeText?.(ctxMenu.element.href)
+              onPick: () => copyText(ctxMenu.element.href)
             }
           ] : []),
           {
             label: t("sites.browserCtxCopyUrl"),
             icon: <Globe size={13} />,
-            onPick: () => navigator.clipboard?.writeText?.(activeTab?.url || "")
+            onPick: () => copyText(activeTab?.url || "")
           },
           {
             label: t("sites.browserCtxInspect"),

@@ -14,6 +14,7 @@ import GitPushDialog from "./GitPushDialog";
 import GitRemotesDialog from "./GitRemotesDialog";
 import { addToGitignore } from "../lib/gitignore.js";
 import { splitScmFiles, buildScmTree } from "../lib/scmEntries.js";
+import { copyText } from "@/shared/utils/clipboard";
 
 const SECTION_STAGED = "staged";
 const SECTION_CHANGES = "changes";
@@ -353,7 +354,7 @@ export default function ScmPanel({ workspace, fileBus, onOpenFile, onOpenDiff, o
   // Right-click context menu (vscode-style)
   const [ctxMenu, setCtxMenu] = useState(null);
   const copyToClipboard = useCallback(async (text) => {
-    try { await navigator.clipboard.writeText(text); } catch {}
+    try { await copyText(text); } catch {}
   }, []);
   const openCtxMenu = useCallback((file, e) => {
     e.preventDefault();

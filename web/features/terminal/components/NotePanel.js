@@ -8,6 +8,7 @@ import { vibrate } from "@/shared/utils/vibration";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { NOTE_SUGGESTIONS, NOTE_SYNC_EVENT, INPUT_ENTER_DELAY, INPUT_MAX_HEIGHT_MOBILE, INPUT_MAX_HEIGHT_DESKTOP, DESKTOP_BREAKPOINT } from "../constants/terminalConfig";
 import { STATUS_BAR_HEIGHT } from "@/shared/constants/layout";
+import { copyText } from "@/shared/utils/clipboard";
 
 const SAVE_DEBOUNCE_MS = 500;
 
@@ -32,7 +33,7 @@ function serializeItems(items) {
 const noteCache = new Map();
 
 const writeClipboard = (text) => {
-  try { navigator.clipboard?.writeText(text).catch(() => {}); } catch {}
+  try { copyText(text).catch(() => {}); } catch {}
 };
 
 export default function NotePanel({ bus, sessionId, appendOnOpen, onClose, variant = "modal", pinned = false, onPin, rightSlot = null }) {

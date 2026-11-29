@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Trash2, Copy } from "@/shared/components/ui/Icon";
 import { getTermLog, onTermLog, clearTermLog, isTermLogEnabled } from "@/shared/utils/termLog";
+import { copyText } from "@/shared/utils/clipboard";
 
 const CAT_COLORS = {
   recv: "text-green-400",
@@ -99,7 +100,7 @@ export default function DevTermLog() {
 
   const handleCopy = async () => {
     const text = filtered.map((e) => `${fmtTime(e.ts)} ${e.category} ${e.msg}`).join("\n");
-    try { await navigator.clipboard?.writeText(text); } catch {}
+    try { await copyText(text); } catch {}
   };
 
   return (

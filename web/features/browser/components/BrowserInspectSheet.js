@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Send, Sparkles, X } from "@/shared/components/ui/Icon";
 import { vibrate } from "@/shared/utils/vibration";
 import BrowserModalShell from "./BrowserModalShell";
+import { copyText } from "@/shared/utils/clipboard";
 
 // Element detail: a centered modal when raised from grab/context-menu; the
 // annotate intent anchors a compact card at the tapped element (orca pattern).
@@ -24,7 +25,7 @@ export default function BrowserInspectSheet({ element, autoFocusNote = false, at
 
   const copySelector = async () => {
     vibrate();
-    await navigator.clipboard?.writeText(selector);
+    await copyText(selector);
     setCopiedSel(true);
     setTimeout(() => setCopiedSel(false), 2000);
   };
@@ -38,7 +39,7 @@ export default function BrowserInspectSheet({ element, autoFocusNote = false, at
       element.html ? `- HTML: \`${element.html.slice(0, 300)}\`` : null,
       note ? `- Instructions: ${note}` : null
     ].filter(Boolean).join("\n");
-    await navigator.clipboard?.writeText(prompt);
+    await copyText(prompt);
     setCopiedAi(true);
     setTimeout(() => setCopiedAi(false), 2000);
   };

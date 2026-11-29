@@ -6,6 +6,7 @@ import { vibrate } from "@/shared/utils/vibration";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { OPEN_SESSION_EVENT } from "@/features/terminal/constants/terminalConfig";
 import BrowserModalShell from "./BrowserModalShell";
+import { copyText } from "@/shared/utils/clipboard";
 
 export default function BrowserAnnotationsDrawer({ annotations = [], onDelete, onClear, onClose }) {
   const [copiedAll, setCopiedAll] = useState(false);
@@ -24,7 +25,7 @@ export default function BrowserAnnotationsDrawer({ annotations = [], onDelete, o
   const copyAll = async () => {
     if (!annotations.length) return;
     vibrate();
-    await navigator.clipboard?.writeText?.(buildPrompt());
+    await copyText(buildPrompt());
     setCopiedAll(true);
     setTimeout(() => setCopiedAll(false), 2000);
   };

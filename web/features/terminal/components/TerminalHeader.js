@@ -44,6 +44,7 @@ import {
   GROUP_COLORS, stripItems, createGroup, addToGroup, removeFromGroup, ungroup, updateGroup, regroupAfterDrop,
   createSplit, separateSplit, swapSplit
 } from "@/features/terminal/lib/tabGroups";
+import { copyText } from "@/shared/utils/clipboard";
 
 const EMPTY_GROUPS = { groups: [] };
 
@@ -852,7 +853,7 @@ function TerminalHeader({
             onClick={() => {
               vibrate();
               const url = browserTabs.find((t) => t.id === browserTabMenu.targetId)?.url;
-              if (url) navigator.clipboard?.writeText?.(url).catch(() => {});
+              if (url) copyText(url).catch(() => {});
               setBrowserTabMenu({ targetId: null, x: 0, y: 0 });
             }}
             className="w-full text-left px-2.5 py-1.5 text-xs text-text hover:bg-surface-2/80 rounded-[6px] flex items-center gap-2"

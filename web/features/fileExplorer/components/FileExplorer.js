@@ -13,6 +13,7 @@ import { useFileTransfer } from "@/features/fileExplorer/hooks/useFileTransfer";
 import { SearchBar, TransferBanner, NewItemModal, RenameModal, ConflictModal } from "./FileExplorerModals";
 import { addToGitignore } from "../lib/gitignore.js";
 import { GIT_REFRESH_EVENT } from "../constants/fileExplorer.js";
+import { copyText } from "@/shared/utils/clipboard";
 
 export default function FileExplorer({
   workspace,
@@ -466,7 +467,7 @@ export default function FileExplorer({
             <button
               onClick={() => {
                 vibrate();
-                navigator.clipboard?.writeText(contextMenu.file.path).catch(() => {});
+                copyText(contextMenu.file.path).catch(() => {});
                 closeContextMenu();
               }}
               className="w-full px-4 py-3 text-left text-text hover:bg-surface-2 flex items-center gap-3 transition-colors"

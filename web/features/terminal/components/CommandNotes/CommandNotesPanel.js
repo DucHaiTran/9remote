@@ -6,6 +6,7 @@ import { X, Pencil, Trash2, Copy, Check, FileText, Send } from "@/shared/compone
 import { useCommandNotes } from "@/features/terminal/hooks/useCommandNotes";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
+import { copyText } from "@/shared/utils/clipboard";
 
 /**
  * CommandNotesPanel - Manage saved command line notes
@@ -51,7 +52,7 @@ export default function CommandNotesPanel({ isOpen, onClose }) {
 
   const handleCopy = useCallback((id, cmd) => {
     vibrate();
-    navigator.clipboard?.writeText(cmd).catch(() => {});
+    copyText(cmd).catch(() => {});
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   }, []);

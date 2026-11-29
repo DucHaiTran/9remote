@@ -9,6 +9,7 @@ import { useConnectionStore } from "@/shared/stores/connectionStore";
 import { vibrate } from "@/shared/utils/vibration";
 import { Copy, Check } from "@/shared/components/ui/Icon";
 import { useI18n } from "@/shared/i18n";
+import { copyText } from "@/shared/utils/clipboard";
 
 export function useBrowserUseInvoke(busRef) {
   return useCallback((action, payload) => new Promise((resolve) => {
@@ -27,7 +28,7 @@ function CopyInline({ value, showValue = false }) {
   const copy = async () => {
     vibrate();
     try {
-      await navigator.clipboard.writeText(value);
+      await copyText(value);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {}
@@ -122,7 +123,7 @@ export default function BrowserUseConfigForm({ busRef }) {
   const openGuide = () => invoke("attach.open", {});
   const copyGuideUrl = async () => {
     try {
-      await navigator.clipboard.writeText(ATTACH_GUIDE_URL);
+      await copyText(ATTACH_GUIDE_URL);
       setCopiedAttach(true);
       setTimeout(() => setCopiedAttach(false), 1500);
     } catch {}
@@ -138,7 +139,7 @@ export default function BrowserUseConfigForm({ busRef }) {
   const copyPrompt = async (text) => {
     vibrate();
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       setCopiedPrompt(text);
       setTimeout(() => setCopiedPrompt(null), 1500);
     } catch {}

@@ -10,6 +10,7 @@ import { HOMEPAGE_URL } from "@/shared/constants/API";
 import { usePendingDeviceStore } from "@/features/session/stores/pendingDeviceStore";
 import { APP_STORE_URL, PLAY_STORE_URL } from "@/features/landing/constants/landingConfig";
 import "./agentDashboard.css";
+import { copyText } from "@/shared/utils/clipboard";
 
 /* Full port of host dashboard (MainScreen + App state layer). One home:
    the workspace's Pair Device view, served by the host's own origin, so every
@@ -445,7 +446,7 @@ function DashboardQrCard({ qrUrl, oneTimeKey, oneTimeKeyExpiresAt, permanentKey,
   }, [busy]);
 
   const copy = (text, which) => {
-    navigator.clipboard.writeText(text).catch(() => {});
+    copyText(text).catch(() => {});
     setCopiedKey(which);
     setTimeout(() => setCopiedKey(null), 2000);
   };

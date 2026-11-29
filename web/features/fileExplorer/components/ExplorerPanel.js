@@ -17,6 +17,7 @@ import { dataTransferToItems } from "@/features/fileExplorer/lib/dataTransfer";
 import { ConflictModal } from "./FileExplorerModals";
 import { isMac } from "@/features/terminal/constants/shortcuts";
 import { addToGitignore } from "../lib/gitignore.js";
+import { copyText } from "@/shared/utils/clipboard";
 
 const LONG_PRESS_MS = 500;
 const DRAG_MIME = "application/x-file-paths";
@@ -155,7 +156,7 @@ export default function ExplorerPanel({
 
   const copyToClipboard = useCallback(async (text) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
     } catch {}
   }, []);
 

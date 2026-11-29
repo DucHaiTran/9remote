@@ -15,6 +15,7 @@ import { openHtmlPreviewInBrowser } from "../lib/previewInBrowser.js";
 import { useFileDocument } from "../hooks/useFileDocument.js";
 import { useUnsavedGuard } from "../hooks/useUnsavedGuard.js";
 import EditorKeyBar from "./EditorKeyBar.js";
+import { copyText } from "@/shared/utils/clipboard";
 
 // Mobile full-screen editor. The editing itself is CodeEditor + useFileDocument, the same
 // pair the desktop tabs and the terminal panel use; what is special here is the chrome —
@@ -125,7 +126,7 @@ export default function FileEditor({ filePath, fileBus, onBack, line, column, wo
     const text = viewRef.current?.state.doc.toString();
     if (text == null) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {}

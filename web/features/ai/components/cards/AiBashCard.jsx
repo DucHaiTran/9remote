@@ -6,6 +6,7 @@ import { vibrate } from "@/shared/utils/vibration";
 import { shellIdFromResult } from "../../lib/shellId";
 import { commandHint } from "../../lib/commandHint";
 import { useAiPaneScope, anchorId } from "../PaneScope";
+import { copyText } from "@/shared/utils/clipboard";
 
 export const AiBashCard = memo(function AiBashCard({
   id = "",
@@ -46,7 +47,7 @@ export const AiBashCard = memo(function AiBashCard({
   const handleCopyCmd = (e) => {
     e.stopPropagation();
     vibrate();
-    navigator.clipboard.writeText(command);
+    copyText(command);
     setCopiedCmd(true);
     setTimeout(() => setCopiedCmd(false), 2000);
   };
@@ -54,7 +55,7 @@ export const AiBashCard = memo(function AiBashCard({
   const handleCopyOut = (e) => {
     e.stopPropagation();
     vibrate();
-    navigator.clipboard.writeText(content);
+    copyText(content);
     setCopiedOut(true);
     setTimeout(() => setCopiedOut(false), 2000);
   };
