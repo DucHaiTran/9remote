@@ -1,46 +1,28 @@
 // 2-way text clipboard sync between host OS and web client.
-// Host polls its clipboard; on change pushes to web. Web copy/cut pushes back.
+// Host clipboard changes come from the shared watcher; web copy/cut pushes back.
 // `lastText` cache on both ends prevents echo loops.
-import { getClipboardText, setClipboardText } from "../../lib/clipboardSystem.js";
-
-const POLL_INTERVAL = 1000; // ms — pbpaste/xclip are cheap, 1s is responsive enough
+import { setClipboardText } from "../../lib/clipboardSystem.js";
+import { subscribeClipboard } from "../../lib/clipboardWatcher.js";
 
 export function setupClipboardHandlers(socket) {
   let lastText = null;
-  let timer = null;
-  let polling = false;
 
-  const poll = async () => {
-    if (polling) return;
-    polling = true;
-    try {
-      const text = await getClipboardText();
-      if (text !== lastText) {
-        lastText = text;
-        socket.emit("clipboard:sync", { text, origin: "host" });
-      }
-    } catch (e) {
-      // Clipboard read may fail transiently (no xclip, locked) — skip this tick
-    } finally {
-      polling = false;
-    }
-  };
+  const unsubscribe = subscribeClipboard((text) => {
+    if (text === lastText) return;
+    lastText = text;
+    socket.emit("clipboard:sync", { text, origin: "host" });
+  });
 
   socket.on("clipboard:set", async ({ text, origin }) => {
     if (typeof text !== "string") return;
     if (text === lastText) return; // echo back from our own push
     try {
       await setClipboardText(text);
-      lastText = text; // cache so the next poll doesn't re-push it
+      lastText = text; // cache so the next change event doesn't re-push it
     } catch (e) {
       console.error("[clipboard] set failed:", e.message);
     }
   });
 
-  timer = setInterval(poll, POLL_INTERVAL);
-  poll();
-
-  socket.on("disconnect", () => {
-    if (timer) clearInterval(timer);
-  });
+  socket.on("disconnect", unsubscribe);
 }

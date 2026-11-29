@@ -5,7 +5,8 @@ import { ADAPTER_STATE } from "../../lib/transportConstants.js";
 import { wakeDisplay } from "../../lib/displayWaker.js";
 import * as desktopBridge from "../../lib/desktopBridge.js";
 import { REMOTE_CONFIG } from "./REMOTE_CONFIG.js";
-import { readClipboardText } from "./utils/clipboard.js";
+import { normalizeClipboardText } from "./utils/clipboard.js";
+import { subscribeClipboard } from "../../lib/clipboardWatcher.js";
 
 const logger = createLogger("remote");
 
@@ -166,6 +167,7 @@ export async function setupRemoteHandlers(socket, apiKey) {
   //            blocked there. Session-independent (the worker's OpenInputDesktop
   //            would read session 0 when spawned by a SYSTEM task).
   let desktopPoll = null;
+  let unsubscribeClipboard = null;
   let lastLocked = null;
   let lastReady = null;
   let readyFailCount = 0;
@@ -261,7 +263,7 @@ export async function setupRemoteHandlers(socket, apiKey) {
       cleaned = true;
       if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
       if (rtc && onState) rtc.off("stateChange", onState);
-      if (clipboardTimer) { clearInterval(clipboardTimer); clipboardTimer = null; }
+      if (unsubscribeClipboard) { unsubscribeClipboard(); unsubscribeClipboard = null; }
       if (desktopPoll) { clearInterval(desktopPoll); desktopPoll = null; }
       resourceManager.removeClient(socket.id);
       disposeProtocol(protocol);
@@ -285,39 +287,20 @@ export async function setupRemoteHandlers(socket, apiKey) {
     });
   }
 
-  // Clipboard sync — poll host clipboard, emit only on content change.
-  // First poll seeds baseline WITHOUT emitting (count EMPTY clipboard too) so the
-  // first real change badges — otherwise an empty host clipboard makes the first
-  // copy look like the baseline and the user must copy twice.
-  let lastLen = -1;
-  let lastHash = "";
-  let seeded = false;
-  // Guarded: the read is awaited before lastLen/lastHash/seeded are updated, so
-  // a slow clipboard (large payload, busy host) could let the next tick observe
-  // the pre-update baseline and emit the same change twice.
-  let clipInFlight = false;
-  const pollClipboard = async () => {
-    if (clipInFlight) return;
-    clipInFlight = true;
-    try {
-      const text = await readClipboardText(REMOTE_CONFIG.clipboard.maxTextLength);
-      const len = text == null ? 0 : text.length;
-      const hash = text == null ? "" : crypto.createHash("md5").update(text).digest("hex");
-      if (len === lastLen && hash === lastHash) return;
-      lastLen = len;
-      lastHash = hash;
-      if (!seeded) { seeded = true; return; }
-      if (text != null) protocol.emit("clipboard-update", { text, hash });
-    } catch (err) {
-      logger.error(`clipboard poll: ${err.message}`);
-    } finally {
-      clipInFlight = false;
-    }
-  };
-  let clipboardTimer = null;
+  // Clipboard sync — emit only on content change, from the process-wide watcher.
+  // The first value seeds the baseline WITHOUT emitting (EMPTY clipboard counts too)
+  // so the first real change badges — otherwise an empty host clipboard makes the
+  // first copy look like the baseline and the user must copy twice.
+  let lastHash = null;
   if (REMOTE_CONFIG.clipboard.enabled) {
-    pollClipboard();
-    clipboardTimer = setInterval(pollClipboard, REMOTE_CONFIG.clipboard.pollInterval);
+    unsubscribeClipboard = subscribeClipboard((raw) => {
+      const text = normalizeClipboardText(raw, REMOTE_CONFIG.clipboard.maxTextLength);
+      const hash = text == null ? "" : crypto.createHash("md5").update(text).digest("hex");
+      if (lastHash === null) { lastHash = hash; return; }
+      if (hash === lastHash) return;
+      lastHash = hash;
+      if (text != null) protocol.emit("clipboard-update", { text, hash });
+    });
   }
 }
 

@@ -165,6 +165,15 @@ export const MCP = {
   DEFAULT_ENABLED: true,
 };
 
+// OS text clipboard: one shared watcher per process (lib/clipboardWatcher.js) feeds every socket.
+export const CLIPBOARD = {
+  pollIntervalMs: 1000,
+  // A clipboard tool that hangs is killed so it cannot pile up or wedge the watcher.
+  readTimeoutMs: 1500,
+  writeTimeoutMs: 10000,
+  maxReadBytes: 1024 * 1024,
+};
+
 // Tunnel health watchdog — poll /api/health via the public tunnel URL
 export const TUNNEL_HEALTH = {
   checkIntervalMs: 30000,

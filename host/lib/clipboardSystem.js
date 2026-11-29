@@ -1,14 +1,29 @@
 // Load an image/file into the OS clipboard so terminal CLIs (Claude Code, Codex)
 // can read it on Ctrl+V — mirrors pasting directly on the host machine.
+// Also the text clipboard read/write behind lib/clipboardWatcher.js and 2-way sync.
 import { spawn } from "child_process";
+import { CLIPBOARD } from "./constants.js";
+import { getWinClipboardSequence, hasWinClipboardApi, readWinClipboardText } from "./clipboardWin.js";
 
-function run(cmd, args, input) {
+// Kill a clipboard tool that outlives its budget: a hung one would never settle, wedging its caller.
+function armTimeout(p, cmd, timeoutMs, reject) {
+  return setTimeout(() => {
+    p.kill();
+    reject(new Error(`${cmd} timed out after ${timeoutMs}ms`));
+  }, timeoutMs);
+}
+
+function run(cmd, args, input, timeoutMs = CLIPBOARD.writeTimeoutMs) {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ["pipe", "ignore", "pipe"] });
+    const p = spawn(cmd, args, { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
+    const timer = armTimeout(p, cmd, timeoutMs, reject);
     let err = "";
     if (p.stderr) p.stderr.on("data", (d) => { err += d.toString(); });
-    p.on("error", reject);
-    p.on("close", (code) => (code === 0 ? resolve() : reject(new Error(err.trim() || `${cmd} exited ${code}`))));
+    p.on("error", (e) => { clearTimeout(timer); reject(e); });
+    p.on("close", (code) => {
+      clearTimeout(timer);
+      code === 0 ? resolve() : reject(new Error(err.trim() || `${cmd} exited ${code}`));
+    });
     // A tool exiting before consuming stdin EPIPEs the write — close already rejects.
     p.stdin.on("error", () => {});
     if (input != null) p.stdin.write(input);
@@ -17,15 +32,24 @@ function run(cmd, args, input) {
 }
 
 // Capture stdout of a command as a string (for reading clipboard text)
-function runText(cmd, args) {
+function runText(cmd, args, timeoutMs = CLIPBOARD.readTimeoutMs) {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const timer = armTimeout(p, cmd, timeoutMs, reject);
     let out = "";
     let err = "";
-    if (p.stdout) p.stdout.on("data", (d) => { out += d.toString(); });
+    if (p.stdout) {
+      p.stdout.on("data", (d) => {
+        out += d.toString();
+        if (out.length > CLIPBOARD.maxReadBytes) p.kill();
+      });
+    }
     if (p.stderr) p.stderr.on("data", (d) => { err += d.toString(); });
-    p.on("error", reject);
-    p.on("close", (code) => (code === 0 ? resolve(out) : reject(new Error(err.trim() || `${cmd} exited ${code}`))));
+    p.on("error", (e) => { clearTimeout(timer); reject(e); });
+    p.on("close", (code) => {
+      clearTimeout(timer);
+      code === 0 ? resolve(out) : reject(new Error(err.trim() || `${cmd} exited ${code}`));
+    });
   });
 }
 
@@ -55,6 +79,34 @@ export async function setClipboardFromFile(filePath, type) {
   return isImage(type) ? handlers.image(filePath) : handlers.file(filePath);
 }
 
+// Linux readers in preference order: Wayland first, then X11 (xclip, xsel).
+function linuxReaders() {
+  const readers = [];
+  if (process.env.WAYLAND_DISPLAY) readers.push(["wl-paste", ["--no-newline"]]);
+  if (process.env.DISPLAY) readers.push(["xclip", ["-selection", "clipboard", "-o"]], ["xsel", ["--clipboard", "--output"]]);
+  return readers;
+}
+
+async function readLinuxClipboard() {
+  const readers = linuxReaders();
+  if (!readers.length) throw new Error("no display server for clipboard access");
+  for (const [cmd, args] of readers) {
+    try {
+      return await runText(cmd, args);
+    } catch (e) {
+      // Tool not installed: try the next one; any other failure is real.
+      if (e.code !== "ENOENT") throw e;
+    }
+  }
+  throw new Error("no clipboard tool found (install wl-clipboard, xclip or xsel)");
+}
+
+// PowerShell's output adds one line break after the clipboard text.
+async function readWinClipboardViaPowerShell() {
+  const out = await runText("powershell.exe", ["-NonInteractive", "-NoProfile", "-STA", "-Command", "Get-Clipboard -Raw"]);
+  return out.endsWith("\r\n") ? out.slice(0, -2) : out;
+}
+
 // Per-OS text clipboard read/write for 2-way clipboard sync.
 const TEXT_PLATFORM = {
   darwin: {
@@ -62,11 +114,11 @@ const TEXT_PLATFORM = {
     set: (text) => run("pbcopy", [], text)
   },
   linux: {
-    get: () => runText("xclip", ["-selection", "clipboard", "-o"]),
+    get: readLinuxClipboard,
     set: (text) => run("xclip", ["-selection", "clipboard"], text)
   },
   win32: {
-    get: () => runText("powershell.exe", ["-NonInteractive", "-NoProfile", "-STA", "-Command", "Get-Clipboard -Raw"]),
+    get: async () => ((await hasWinClipboardApi()) ? readWinClipboardText() : readWinClipboardViaPowerShell()),
     set: (text) => run("powershell.exe", ["-NonInteractive", "-NoProfile", "-STA", "-Command", `$Input | Set-Clipboard`], text)
   }
 };
@@ -81,4 +133,16 @@ export async function setClipboardText(text) {
   const ops = TEXT_PLATFORM[process.platform];
   if (!ops) throw new Error(`clipboard unsupported on ${process.platform}`);
   return ops.set(text);
+}
+
+/**
+ * Read the text clipboard only if it may have changed since `lastSeq`.
+ * Windows exposes a change counter (GetClipboardSequenceNumber), so an idle
+ * clipboard costs one cheap call; elsewhere seq is null and every call reads.
+ * @returns {Promise<{seq: number|null, unchanged?: true, text?: string}>}
+ */
+export async function readClipboardIfChanged(lastSeq) {
+  const seq = process.platform === "win32" ? (await getWinClipboardSequence()) || null : null;
+  if (seq !== null && seq === lastSeq) return { seq, unchanged: true };
+  return { seq, text: await getClipboardText() };
 }

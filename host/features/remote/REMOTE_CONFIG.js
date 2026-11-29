@@ -115,7 +115,7 @@ export const REMOTE_CONFIG = {
 
   clipboard: {
     enabled: true,
-    pollInterval: 1000,
+    // Poll rate is the shared watcher's (CLIPBOARD.pollIntervalMs in lib/constants.js)
     maxTextLength: 20000
   },
 
