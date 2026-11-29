@@ -34,6 +34,17 @@ npm run secrets:sync       # push web/.dev.vars secrets to Cloudflare (--env=pro
 
 Host-local scripts (`cd host`): `npm run dev` (nodemon TUI), `npm run dev:ui` (server + Vite UI), `npm run build:ui` (Vite build of `host/ui`).
 
+### Static web for the host (`localhost:2208/workspace`)
+The host serves `/workspace` and `/login` only from a prebuilt static export (`host/dist/web` in the npm package, `web/out` in a source checkout; looked up once at server start). A source checkout has none until it is built, so `/workspace` answers `{"error":"Not found"}` while the rest of 2208 (API, Socket.IO, tunnel) works.
+```bash
+node scripts/buildWebStatic.mjs                 # web deps from the npm workspace install (npm install --workspace=web)
+node scripts/buildWebStatic.mjs --deps <dir>    # web deps installed in <dir>, built in <dir>/mirror
+```
+Then restart the server. Rebuild after every change in `web/`.
+- `--deps <dir>` keeps the ~2 GB of web deps (+ npm cache + `.next` cache) out of the repo, e.g. on another drive (`--deps E:\03.Deps\9remote-web-build`). First run installs them, versions pinned to the root `package-lock.json`.
+- **Windows: never link external deps in with junctions/symlinks** (`web/node_modules` → other drive). Windows can refuse to traverse them ("The path cannot be traversed because it contains an untrusted mount point", Node error `UNKNOWN -4094`). `--deps` needs no links: the mirror sits next to `<dir>/node_modules`.
+- Windows: `npm run web:dev` / `predev` use `;` and `pkill` (POSIX only); run `npx next dev -H :: -p 2200` from `web/` instead.
+
 No test runner is configured. ESLint via `eslint.config.mjs` (next config). Lint: `npx eslint .`.
 
 ## Architecture
