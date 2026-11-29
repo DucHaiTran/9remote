@@ -11,6 +11,7 @@ import { OPEN_SESSION_EVENT } from "@/features/terminal/constants/terminalConfig
 import { agentIconUrl, AGENT_ICON_CLS } from "@/features/terminal/constants/agentCli";
 import { buildPickPayload } from "@/features/browser/lib/pickPayload";
 import BrowserModalShell from "./BrowserModalShell";
+import { copyText } from "@/shared/utils/clipboard";
 
 // Two steps in one modal: review the picked elements (copy / send), then pick
 // which running session receives them.
@@ -39,7 +40,7 @@ export default function BrowserPickModal({ picked = [], url = null, onRemoveItem
 
   const copyAll = async () => {
     vibrate();
-    await navigator.clipboard?.writeText(payload);
+    await copyText(payload);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

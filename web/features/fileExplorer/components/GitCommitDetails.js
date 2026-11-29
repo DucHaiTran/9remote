@@ -9,9 +9,10 @@ import { GIT_STATUS_COLORS, GIT_GRAPH_UI } from "../constants/fileExplorer.js";
 import DiffBody from "./DiffBody.js";
 import { readGraphDetail, writeGraphDetail } from "../lib/gitGraphCache.js";
 import { useBackClose } from "@/shared/hooks/useBackClose";
+import { copyText } from "@/shared/utils/clipboard";
 
 const short = (hash) => hash.slice(0, GIT_GRAPH_UI.SHORT_HASH);
-const copy = (text) => navigator.clipboard?.writeText(text).catch(() => {});
+const copy = (text) => copyText(text).catch(() => {});
 
 // One commit: message, people, parents and the files it touched; a file opens its diff.
 export default function GitCommitDetails({ workspace, fileBus, hash, onBack, onSelectCommit, onOpenMenu }) {

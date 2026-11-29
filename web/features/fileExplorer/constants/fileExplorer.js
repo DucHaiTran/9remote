@@ -305,6 +305,10 @@ export const GIT_GRAPH_UI = {
   MIN_LANE_WIDTH: 6,
   GRAPH_MAX_WIDTH: 84,
   NODE_RADIUS: 4,
+  // The checked-out commit gets a ring around its dot; the pad keeps an edge lane's ring unclipped.
+  HEAD_RING_RADIUS: 7.5,
+  HEAD_RING_STROKE: 1.5,
+  GRAPH_PAD: 3,
   SHORT_HASH: 7,
   COLORS: ["#0ea5e9", "#f59e0b", "#10b981", "#ef4444", "#a855f7", "#ec4899", "#14b8a6", "#eab308"],
 };

@@ -3,6 +3,7 @@
 import { Fragment, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { THEME, HALVES, detectOs, DOWNLOADS_PATH, LATEST_BUILD, versionOf, APP_STORE_URL, PLAY_STORE_URL } from "../constants/landingConfig";
+import { copyText } from "@/shared/utils/clipboard";
 
 // Mirror-tabbed cards — both halves get the same segmented control + body row
 const HALF_TABS = {
@@ -30,7 +31,7 @@ export default function AgentClientSection() {
   const [picked, setPicked] = useState({});
 
   const copyCommand = () => {
-    navigator.clipboard?.writeText("npm i -g 9remote").catch(() => {});
+    copyText("npm i -g 9remote").catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

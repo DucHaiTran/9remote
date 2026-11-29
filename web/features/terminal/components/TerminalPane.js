@@ -20,6 +20,7 @@ import { dotClassName, statusVisual } from "@/shared/utils/statusVisual";
 import { STATUS_BAR_HEIGHT } from "@/shared/constants/layout";
 import { MAX_CHANGED_BADGE, DESKTOP_BREAKPOINT, TERMINAL_BG_ALPHA, TERMINAL_BG_VEIL_RGB, TERMINAL_BG_LIFT_RGB, TERMINAL_BG_LIFT, backgroundSrc, resolvePaneBackground } from "@/features/terminal/constants/terminalConfig";
 import { makePanePointerHandlers } from "@/shared/utils/paneActivation";
+import { copyText } from "@/shared/utils/clipboard";
 
 // Floating quick-action circles at the pane's top-right. Material mirrors the
 // 9love chat chips (glass + specular rim), so the controls read as one family
@@ -352,7 +353,7 @@ function TerminalPane({
             text={selection.text}
             position={selection}
             onOpenUrl={(url) => window.open(url, "_blank")}
-            onCopy={(txt) => { try { navigator.clipboard?.writeText(txt); } catch {} }}
+            onCopy={(txt) => { try { copyText(txt); } catch {} }}
             onAddToNote={(txt) => { setSelection(null); setNoteAppend(txt); setNoteModalOpen(true); }}
             onClose={() => { termRef.current?.clearSelection(); setSelection(null); }}
           />

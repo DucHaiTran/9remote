@@ -6,6 +6,7 @@ import { vibrate } from "@/shared/utils/vibration";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import { TurnImageThumb } from "./TurnImages";
+import { copyText } from "@/shared/utils/clipboard";
 
 export const MessageBubble = memo(function MessageBubble({
   message,
@@ -34,7 +35,7 @@ export const MessageBubble = memo(function MessageBubble({
   const handleCopyAll = () => {
     vibrate();
     if (!content) return;
-    navigator.clipboard.writeText(content);
+    copyText(content);
     setCopiedMsg(true);
     setTimeout(() => setCopiedMsg(false), 2000);
   };

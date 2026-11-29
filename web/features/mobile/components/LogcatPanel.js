@@ -8,6 +8,7 @@ import { Trash2, Pause, Play, Search, Copy, Filter } from "@/shared/components/u
 import { useI18n } from "@/shared/i18n";
 import { vibrate } from "@/shared/utils/vibration";
 import { LOG_LEVELS, LOG_LEVEL_CLASS } from "../constants/mobileConfig";
+import { copyText } from "@/shared/utils/clipboard";
 
 export default function LogcatPanel({ logcat, apps }) {
   const { lines, clear, minLevel, setMinLevel, search, setSearch, packageName, setPackageName, paused, setPaused, includeNoise, setIncludeNoise } = logcat;
@@ -33,7 +34,7 @@ export default function LogcatPanel({ logcat, apps }) {
 
   const copyAll = () => {
     const text = lines.map((l) => `${l.time} ${l.level} ${l.tag}: ${l.message}`).join("\n");
-    navigator.clipboard?.writeText(text);
+    copyText(text);
   };
 
   return (

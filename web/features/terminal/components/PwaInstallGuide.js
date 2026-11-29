@@ -6,6 +6,7 @@ import { useSlideMenuStore } from "@/shared/stores/slideMenuStore";
 import { usePwaInstallStore } from "@/shared/stores/pwaInstallStore";
 import { maskApiKey } from "@/shared/utils/formatters";
 import { useI18n } from "@/shared/i18n";
+import { copyText } from "@/shared/utils/clipboard";
 
 const APP_STORE_URL = "https://apps.apple.com/us/app/9remote/id6796664210";
 const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=cc.remote9.app&pli=1";
@@ -41,33 +42,7 @@ export default function PwaInstallGuide() {
     setInstallState(outcome === "accepted" ? "done" : "idle");
   };
 
-  const copyToClipboard = async (text) => {
-    // Try modern clipboard API first
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(text);
-        return true;
-      }
-    } catch {}
-    // Fallback for iOS / non-secure / older browsers
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.setAttribute("readonly", "");
-      ta.style.position = "fixed";
-      ta.style.top = "0";
-      ta.style.left = "0";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.setSelectionRange(0, text.length);
-      const ok = document.execCommand("copy");
-      document.body.removeChild(ta);
-      return ok;
-    } catch {
-      return false;
-    }
-  };
+  const copyToClipboard = (text) => copyText(text).catch(() => false);
 
   const handleCopyKey = async () => {
     if (!apiKey) return;

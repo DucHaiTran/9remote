@@ -35,6 +35,7 @@ import { useVoiceStore } from "@/shared/stores/voiceStore";
 import { useLogStore } from "@/shared/stores/logStore";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import { useAppName } from "@/shared/hooks/useAppName";
+import { copyText } from "@/shared/utils/clipboard";
 
 const ICONS = { Settings, Palette, Terminal, Bell, Sparkles, Keyboard, Zap, PanelRight, Image, Bot, Monitor, Mic, Bug, Globe, Link2 };
 
@@ -590,7 +591,7 @@ function DebugLogs() {
 
   const copyAll = () => {
     const text = filtered.map((e) => `${e.ts} ${e.level.toUpperCase()} [${e.source}:${e.domain}] ${e.msg}`).join("\n");
-    navigator.clipboard?.writeText(text)?.catch(() => {});
+    copyText(text)?.catch(() => {});
   };
 
   const clearAll = () => {

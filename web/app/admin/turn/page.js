@@ -9,6 +9,7 @@ import { useAdminApi } from "@/features/admin/hooks/useAdminApi";
 import { useAdminAuth } from "@/features/admin/hooks/useAdminAuth";
 import { ADMIN_API, PERMISSIONS } from "@/features/admin/constants";
 import { TURN_DASHBOARD_URL } from "@/features/admin/lib/turnKeys";
+import { copyText } from "@/shared/utils/clipboard";
 
 const EMPTY_FORM = { keyId: "", secret: "", label: "", scope: "both" };
 const SCOPES = ["both", "dev", "prod"];
@@ -132,7 +133,7 @@ export default function TurnKeysPage() {
             <div className="flex items-center gap-2">
               <code className="flex-1 text-[11px] font-mono text-text-muted bg-surface-2 rounded-lg px-3 py-2 break-all">{createdSecret}</code>
               <button
-                onClick={() => navigator.clipboard?.writeText(createdSecret)}
+                onClick={() => copyText(createdSecret)}
                 className="p-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-muted hover:text-text transition-colors"
                 aria-label="Copy secret"
               >

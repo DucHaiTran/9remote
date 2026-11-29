@@ -8,6 +8,7 @@ import { shortenPath } from "../../lib/shortenPath";
 import { getToolCategory } from "../../registry";
 import { IMAGE_EXT } from "../TurnImages";
 import { ImageLightbox } from "../ImageLightbox";
+import { copyText } from "@/shared/utils/clipboard";
 
 // Read-shaped built-ins wear an eye once done; every other tool keeps the check.
 const DONE_ICONS = { file: Eye };
@@ -89,7 +90,7 @@ export const AiToolCard = memo(function AiToolCard({
     vibrate();
     const content = output || error || displayCmd;
     if (!content) return;
-    navigator.clipboard.writeText(typeof content === "string" ? content : JSON.stringify(content, null, 2));
+    copyText(typeof content === "string" ? content : JSON.stringify(content, null, 2));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
