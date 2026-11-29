@@ -193,6 +193,18 @@ export default function GitGraphView({ workspace, fileBus, onShowChanges, onChan
       }
       if (ref.type === "remote") {
         items.push({ key: `co:${ref.name}`, label: t("git.checkoutBranch", { name: ref.name }), icon: I.ExternalLink, onClick: () => checkoutBranch(ref.name, true) });
+        if (head.branch) {
+          // "origin/feature-x" → remote "origin", branch "feature-x".
+          const slash = ref.name.indexOf("/");
+          const remote = ref.name.slice(0, slash);
+          const branch = ref.name.slice(slash + 1);
+          items.push(
+            { key: `mg:${ref.name}`, label: t("git.mergeInto", { name: ref.name, current: head.branch }), icon: I.ExternalLink,
+              onClick: () => ask(t("git.merge"), t("git.mergeConfirm", { name: ref.name, current: head.branch }), () => run("merge", { ref: ref.name })) },
+            { key: `pl:${ref.name}`, label: t("git.pullInto", { name: ref.name, current: head.branch }), icon: I.ExternalLink,
+              onClick: () => ask(t("git.pull"), t("git.pullIntoConfirm", { branch, remote, current: head.branch }), () => run("pull", { remote, ref: branch })) }
+          );
+        }
       }
       if (ref.type === "tag") {
         items.push({ key: `dt:${ref.name}`, label: t("git.deleteTag", { name: ref.name }), icon: I.X, danger: true,

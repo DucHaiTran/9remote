@@ -475,6 +475,8 @@ export default {
     merge: "Merge",
     mergeInto: "Merge {name} into {current}",
     mergeConfirm: "Merge branch {name} into {current}?",
+    pullInto: "Pull {name} into {current}",
+    pullIntoConfirm: "Pull {branch} from {remote} into {current}? Git fetches it and merges it into the current branch.",
     deleteBranch: "Delete branch {name}",
     deleteBranchTitle: "Delete branch",
     deleteBranchConfirm: "Delete branch {name}? Git refuses if it is not fully merged.",

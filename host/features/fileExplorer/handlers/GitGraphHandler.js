@@ -1,7 +1,7 @@
 // Commit graph (Git Graph-style): paged log with parents + refs, commit details, per-commit
 // file diffs, and the ref/commit actions offered from the graph.
 import { runGit } from "./GitHandler.js";
-import { isHash, isRefName } from "./gitArgs.js";
+import { isHash, isRefName, isRemoteName } from "./gitArgs.js";
 import { GIT_GRAPH, MAX_GIT_DIFF_SIZE } from "../constants.js";
 import { findGitRoot } from "../../terminal/workspaceMigration.js";
 
@@ -155,9 +155,10 @@ export function setupGitGraphHandlers(socket) {
 
   // ---- Actions ----
 
-  socket.on("gitGraphAction", async ({ repoPath, action, hash, ref, name, mode } = {}, callback) => {
+  socket.on("gitGraphAction", async ({ repoPath, action, hash, ref, name, mode, remote } = {}, callback) => {
     if (!repoPath || !findGitRoot(repoPath)) return callback({ success: false, error: NOT_A_REPO });
     let args;
+    let env;
     switch (action) {
       case "checkoutCommit":
         if (!isHash(hash)) return callback({ success: false, error: "Invalid commit" });
@@ -187,6 +188,12 @@ export function setupGitGraphHandlers(socket) {
         if (!isRefName(ref)) return callback({ success: false, error: "Invalid branch" });
         args = ["merge", "--no-edit", ref];
         break;
+      case "pull":
+        // A remote branch pulled into the current one: fetch it, then merge it in.
+        if (!isRemoteName(remote) || !isRefName(ref)) return callback({ success: false, error: "Invalid branch" });
+        args = ["pull", "--no-edit", remote, ref];
+        env = { GIT_TERMINAL_PROMPT: "0" };
+        break;
       case "deleteBranch":
         // Safe delete only: git refuses an unmerged or checked-out branch and says why.
         if (!isRefName(ref)) return callback({ success: false, error: "Invalid branch" });
@@ -199,7 +206,7 @@ export function setupGitGraphHandlers(socket) {
       default:
         return callback({ success: false, error: "Unknown action" });
     }
-    const r = await runGit(args, repoPath);
+    const r = await runGit(args, repoPath, env);
     if (r.code !== 0) return failWith(callback, r);
     okOutput(callback, r);
   });
