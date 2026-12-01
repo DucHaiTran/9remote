@@ -88,7 +88,11 @@ export function makeFleetActions(host, { onSelectSession = null, onSelectWorkspa
       patchSessions((prev) => [...prev].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity)));
     },
     renameWorkspace: (workspaceId, name) => {
-      bus()?.emit("renameWorkspace", { workspaceId, name }, () => {});
+      // Queued while the lazy bus opens; the new name shows before the host's refetch lands.
+      emitWhenReady(host.key, (b) => b.emit("renameWorkspace", { workspaceId, name }, () => {}));
+      const st = useFleetStore.getState();
+      const cur = st.hosts[host.key]?.workspaces || [];
+      st._patchHost(host.key, { workspaces: cur.map((w) => (w.id === workspaceId ? { ...w, name } : w)) });
     },
     reorderWorkspaces: (orderedIds) => {
       bus()?.emit("reorderWorkspaces", { orderedIds }, () => {});

@@ -27,7 +27,10 @@ export default function WorkspaceHeader({
   onOpenHistory = null,
   dragHandlers = null,
   statusMap = null,
-  mobile = false
+  mobile = false,
+  menuAnchor = null,           // { left, top } — opens the "..." menu there (right-click, long-press)
+  onMenuClose = null,
+  onContextMenu = null
 }) {
   const { t } = useI18n();
   const gitPath = workspaceGitPath(workspace);
@@ -53,6 +56,7 @@ export default function WorkspaceHeader({
   return (
     <div
       onClick={rowClick}
+      onContextMenu={onContextMenu || undefined}
       {...(dragHandlers || {})}
       className={`relative pr-2 flex items-center gap-1.5 group group/grp transition-colors select-none ${dragHandlers ? "touch-pan-y" : ""} ${
         mobile ? "py-1 mt-1" : "py-1.5"
@@ -150,6 +154,8 @@ export default function WorkspaceHeader({
           size={mobile ? 18 : 13.5}
           label={t("sessions.sessionActions")}
           revealCls=""
+          anchor={menuAnchor}
+          onClose={onMenuClose || undefined}
           items={[
             onNewTerminal && connected && {
               icon: Plus, label: t("terminal.newTerminal"),

@@ -175,10 +175,11 @@ function TerminalSidebar({
 
   const sessionById = (id) => allSessions.find((s) => s.id === id);
 
-  const openContext = (e) => {
+  // HostTree hands the session id; a touch hold's release has no row element to read it from.
+  const openContext = (e, sid) => {
     e.preventDefault();
     e.stopPropagation();
-    const sessionId = e.currentTarget.dataset.sid;
+    const sessionId = sid ?? e.currentTarget.dataset.sid;
     const s = sessionById(sessionId);
     setCtxMenu({
       sessionId,
@@ -187,24 +188,6 @@ function TerminalSidebar({
       name: s?.name || "",
     });
   };
-
-  // Touch long-press → context menu
-  const longPressRef = useRef(null);
-  const startLongPress = (e) => {
-    const sessionId = e.currentTarget.dataset.sid;
-    const touch = e.touches[0];
-    longPressRef.current = setTimeout(() => {
-      vibrate();
-      const s = sessionById(sessionId);
-      setCtxMenu({
-        sessionId,
-        left: touch.clientX,
-        top: touch.clientY,
-        name: s?.name || "",
-      });
-      }, 500);
-  };
-  const clearLongPress = () => { if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; } };
 
   const startRename = (sessionId) => {
     const name = sessionById(sessionId)?.name || "";
@@ -215,10 +198,6 @@ function TerminalSidebar({
     const value = renameDialog.value.trim();
     if (renameDialog.sessionId && value) onRenameSession?.(renameDialog.sessionId, value);
     setRenameDialog({ sessionId: null, name: "", value: "" });
-  };
-
-  const handleTouchStart = (e) => {
-    startLongPress(e);
   };
 
   return (
@@ -326,7 +305,6 @@ function TerminalSidebar({
               onOpenRemoteHost={onOpenRemoteHost}
               onOpenMobileHost={onOpenMobileHost}
               onRowContextMenu={openContext}
-              onRowTouch={{ start: handleTouchStart, move: clearLongPress, end: clearLongPress }}
               onRowMenu={(sessionId, name, rect) => setCtxMenu({ sessionId, left: rect.left, top: rect.bottom + 2, name })}
               treeCls="pl-3.5"
             />

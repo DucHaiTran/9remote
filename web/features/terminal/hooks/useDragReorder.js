@@ -53,6 +53,9 @@ export function useDragReorder({ axis = "y", threshold = 12, onCommit, onTap, au
     return moved;
   }, []);
 
+  // Reads the flag without clearing it: a release listener can tell "held, never moved".
+  const peekMoved = useCallback(() => movedRef.current, []);
+
   const startDrag = useCallback((e, id, ids) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     // WebKit drops the pointerup of a release captured on another element, which would
@@ -201,7 +204,7 @@ export function useDragReorder({ axis = "y", threshold = 12, onCommit, onTap, au
     window.addEventListener("blur", onUp);
   }, [axis, threshold, onCommit, onTap, autoScroll]);
 
-  return { dragId, registerEl, startDrag, consumeClick };
+  return { dragId, registerEl, startDrag, consumeClick, peekMoved };
 }
 
 export default useDragReorder;

@@ -1195,6 +1195,7 @@ export default function WorkspaceLayout({ children }) {
             onOpenFiles={handleOpenFiles}
             onLogout={handleLogoutWithConfirm}
             onDeleteWorkspace={deleteWorkspace}
+            onRenameWorkspace={renameWorkspace}
             onReorderSession={reorderSession}
             onReorderWorkspaces={reorderWorkspaces}
             onAddWorkspace={openFolderPicker}

@@ -33,6 +33,8 @@ export const MAX_LIVE_PANES = 12;
 // Touch long-press → drag-to-reorder on a session row: hold this long without
 // moving to arm, and cancel the hold past this much movement (it's a scroll).
 export const DRAG_HOLD_MS = 250;
+// After a hold opens a menu on release, the click that follows it is not a tap on the row.
+export const CLICK_SWALLOW_MS = 400;
 export const DRAG_MOVE_TOLERANCE_PX = 8;
 // Dragging near the list's top/bottom edge scrolls it; the step grows the closer the finger gets.
 export const DRAG_AUTOSCROLL = { edgePx: 64, maxStepPx: 16 };

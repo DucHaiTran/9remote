@@ -12,7 +12,7 @@ import { useNotificationStore } from "@/shared/stores/notificationStore";
 import { connOf } from "@/shared/transport/hostConn";
 import { statusVisual } from "@/shared/utils/statusVisual";
 import { useDragReorder } from "@/features/terminal/hooks/useDragReorder";
-import { DRAG_HOLD_MS, DRAG_MOVE_TOLERANCE_PX, SESSION_SWIPE } from "@/features/terminal/constants/terminalConfig";
+import { DRAG_HOLD_MS, DRAG_MOVE_TOLERANCE_PX, SESSION_SWIPE, CLICK_SWALLOW_MS } from "@/features/terminal/constants/terminalConfig";
 import { workspaceGitPath } from "@/features/terminal/lib/workspaceGrouping";
 import { ProfileAvatar } from "@/features/browser/lib/profileAvatar";
 import { useBrowserStore } from "@/shared/stores/browserStore";
@@ -64,7 +64,6 @@ export default function HostTree({
   // the built-in ⋯, per-session agent map outranks the session's own field, and
   // live cwd map feeds SessionMeta.
   onRowContextMenu = null,     // (e, sessionId, name)
-  onRowTouch = null,           // { start, move, end } — long-press menu
   onRowMenu = null,            // (sessionId, name, rect) — rich ⋯ menu
   agentBySession = null,
   cwdBySession = null,
@@ -111,7 +110,7 @@ export default function HostTree({
   }, [termModalWs, busTag]);
 
   const selectRow = (sessionId) => { vibrate(); actions.selectSession?.(sessionId); };
-  const { dragId, registerEl, startDrag, consumeClick } = useDragReorder({
+  const { dragId, registerEl, startDrag, consumeClick, peekMoved } = useDragReorder({
     axis: "y",
     onTap: selectRow,
     onCommit: (orderedIds) => actions.reorderSession?.(orderedIds),
@@ -122,6 +121,39 @@ export default function HostTree({
     onCommit: (orderedIds) => actions.reorderWorkspaces?.(orderedIds),
     autoScroll: true
   });
+  // Rows open their menu from the row itself, the same way for workspaces and sessions on
+  // every host: right-click, or a touch hold released without moving (a hold that moves is
+  // the reorder drag). With nothing to reorder there is no hold, and the browser's own
+  // long-press arrives as a contextmenu instead.
+  const [wsMenu, setWsMenu] = useState(null);     // {id, left, top}
+  const [sessMenu, setSessMenu] = useState(null); // {id, left, top}
+  const heldRef = useRef(false);                  // this touch press became a hold
+  const clickSwallowRef = useRef(false);          // the click after a hold-menu is not a tap on the row
+  const openWsMenu = (id, left, top) => { vibrate(); setWsMenu({ id, left, top }); };
+  // The main desktop sidebar has its own richer session menu (onRowContextMenu).
+  const openSessMenu = (id, title, left, top) => {
+    if (onRowContextMenu) return onRowContextMenu({ preventDefault() {}, stopPropagation() {}, clientX: left, clientY: top }, id, title);
+    vibrate();
+    setSessMenu({ id, left, top });
+  };
+  const holdThenMenu = (drag, openAt) => (down, id, ids) => {
+    if (down.pointerType === "mouse") return drag.startDrag(down, id, ids);
+    heldRef.current = true;
+    drag.startDrag(down, id, ids);
+    const onUp = (ev) => {
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      // Runs after the drag's own release handler, so its moved flag is still readable.
+      if (ev.type === "pointerup" && !drag.peekMoved()) {
+        clickSwallowRef.current = true;
+        setTimeout(() => { clickSwallowRef.current = false; }, CLICK_SWALLOW_MS);
+        openAt(id, ev.clientX, ev.clientY);
+      }
+      setTimeout(() => { heldRef.current = false; }, CLICK_SWALLOW_MS);
+    };
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
 
   // Touch long-press → drag, same gesture every host's rows share (no hover grip
   // on a phone). One ref serves every row: touch drives one press at a time, and
@@ -147,9 +179,6 @@ export default function HostTree({
   const armHold = (e, id, ids, begin = startDrag) => {
     if (ids.length < 2 || !actionable) return;
     if (e.pointerType === "mouse") { begin(e, id, ids); return; }
-    // A caller with its own long-press menu (desktop sidebar's row menu) owns the
-    // hold — touch-drag there goes through the grip instead.
-    if (onRowTouch) return;
     const start = { x: e.clientX, y: e.clientY };
     // clientX/Y and pointerType outlive the dispatched event inside the timer
     const down = e;
@@ -313,9 +342,14 @@ export default function HostTree({
                   fileBus={fileBus}
                   statusMap={host.statusMap}
                   collapsed={isCollapsed(wsKey)}
-                  onToggleCollapse={() => { if (wsDrag.consumeClick()) return; toggleNode(wsKey); }}
+                  onToggleCollapse={() => { if (wsDrag.consumeClick() || clickSwallowRef.current) return; toggleNode(wsKey); }}
+                  menuAnchor={wsMenu?.id === wsKey ? wsMenu : null}
+                  onMenuClose={() => setWsMenu(null)}
+                  // A touch hold already owns this press (menu on release, drag on move);
+                  // otherwise right-click / the browser's long-press opens the menu here.
+                  onContextMenu={(e) => { e.preventDefault(); if (heldRef.current) return; openWsMenu(wsKey, e.clientX, e.clientY); }}
                   dragHandlers={rawId != null && actions.reorderWorkspaces ? {
-                    onPointerDown: (e) => armHold(e, rawId, wsIds, wsDrag.startDrag),
+                    onPointerDown: (e) => armHold(e, rawId, wsIds, holdThenMenu(wsDrag, (id, x, y) => setWsMenu({ id, left: x, top: y }))),
                     onPointerMove: moveHold,
                     onPointerUp: clearHold,
                     onPointerCancel: clearHold,
@@ -377,16 +411,13 @@ export default function HostTree({
                         // Sliding: an opaque face, so the action layer shows only where the row has moved off.
                         sliding ? "text-text" : isActive ? "bg-brand-500/15 text-text" : `text-text/85 active:bg-text/[0.06] ${rowCls}`
                       } ${isDragging ? "z-20 opacity-90 shadow-lg ring-1 ring-brand-500" : "transition-colors"} ${sliding ? (isActive ? "bg-[color-mix(in_srgb,var(--color-brand-500)_15%,var(--surface))]" : "bg-surface") : ""}`}
-                      onClick={() => { if (consumeClick() || consumeSwipe()) return; selectRow(s.id); }}
-                      onPointerDown={(e) => { armHold(e, s.id, sessions.map((i) => i.id)); swipeStart(e, s.id, canMarkRead); }}
+                      onClick={() => { if (consumeClick() || consumeSwipe() || clickSwallowRef.current) return; selectRow(s.id); }}
+                      onPointerDown={(e) => { armHold(e, s.id, sessions.map((i) => i.id), holdThenMenu({ startDrag, peekMoved }, (id, x, y) => openSessMenu(id, title, x, y))); swipeStart(e, s.id, canMarkRead); }}
                       onPointerMove={(e) => { moveHold(e); swipeMove(e); }}
                       onPointerUp={(e) => { clearHold(); swipeEnd(e, title); }}
                       onPointerCancel={(e) => { clearHold(); swipeEnd(e, title); }}
                       onPointerLeave={(e) => { clearHold(); swipeEnd(e, title); }}
-                      onContextMenu={onRowContextMenu ? (e) => onRowContextMenu(e, s.id, title) : undefined}
-                      onTouchStart={onRowTouch?.start}
-                      onTouchMove={onRowTouch?.move}
-                      onTouchEnd={onRowTouch?.end}
+                      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (heldRef.current) return; openSessMenu(s.id, title, e.clientX, e.clientY); }}
                     >
                       {actionable && (
                         <button
@@ -448,6 +479,8 @@ export default function HostTree({
                             size={mobile ? 18 : 13.5}
                             label={t("sessions.sessionActions")}
                             revealCls=""
+                            anchor={sessMenu?.id === s.id ? sessMenu : null}
+                            onClose={() => setSessMenu(null)}
                             items={[
                               // Same rule as the sidebar's context menu: only a finished terminal has a badge to clear.
                               st === "done" && {

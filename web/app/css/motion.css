@@ -107,12 +107,14 @@
 }
 
 .list-rise {
-  animation: listRise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* backwards, not both: a finished rise must not keep holding transform, or a row
+     dragged to reorder (inline transform) stays put under the finger. */
+  animation: listRise 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: calc(var(--i, 0) * 40ms);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .list-rise { animation: fadeIn 150ms ease-out both; }
+  .list-rise { animation: fadeIn 150ms ease-out backwards; }
 }
 
 /* Mobile tab switch: active pane slides in from swipe direction (one-shot) */
