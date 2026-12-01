@@ -46,7 +46,8 @@ export function applySkipPermissions(agent, line) {
 
 // Last-used new-terminal choices, shared by the modal (which writes them) and the
 // Mod+Shift+Enter chord (which replays them without opening the modal).
-const SHELL_PREF_KEY = "9remote.terminal.shellPref";
+// v2: Windows plain terminals moved to PowerShell — a new key so an old Command Prompt pick isn't replayed
+const SHELL_PREF_KEY = "9remote.terminal.shellPref2";
 const AGENT_PREF_KEY = "9remote.terminal.agentPref";
 // v2: default flipped to on — a new key so an old opt-out value isn't read as one
 const YOLO_PREF_KEY = "9remote.terminal.yoloPref2";
@@ -59,6 +60,12 @@ const BYOBU_LAUNCHER_VAR = "NINE_REMOTE_BYOBU";
 // and an existing one opens untouched. A plain shell falls back to byobu on hosts without it.
 export function byobuLaunch(agentCmd) {
   return { cmd: agentCmd ? `"$${BYOBU_LAUNCHER_VAR}" ${agentCmd}` : `"\${${BYOBU_LAUNCHER_VAR}:-byobu}"` };
+}
+
+// Windows hosts get psmux (tmux for Windows) in Byobu's place. Plain: psmux opens its default
+// shell, PowerShell. Agent: a new psmux session runs the agent.
+export function psmuxLaunch(agentCmd) {
+  return { cmd: agentCmd ? `psmux new-session -- ${agentCmd}` : "psmux" };
 }
 
 function loadPref(key) {

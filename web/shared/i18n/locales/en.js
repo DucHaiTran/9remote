@@ -462,6 +462,8 @@ export default {
     launchPlain: "Plain shell",
     launchByobu: "Byobu",
     byobuAgentHint: "Byobu opens first: a new session starts {agent}, an existing one opens as it is.",
+    launchPsmux: "psmux",
+    psmuxAgentHint: "Opens a new psmux session running {agent}.",
     plainShell: "Terminal",
     nameLabel: "Name (optional)",
     workspaceRoot: "Workspace root",

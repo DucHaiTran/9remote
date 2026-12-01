@@ -8,7 +8,7 @@ import { useI18n } from "@/shared/i18n";
 import transliterate from "@sindresorhus/transliterate";
 import { shortenHomePath, suggestWorktreePath } from "@/features/terminal/lib/workspaceGrouping";
 import { useAgentClis } from "@/features/terminal/hooks/useAgentClis";
-import { agentIconUrl, AGENT_ICON_CLS, agentLaunchCommand, byobuLaunch, canSkipPermissions, loadShellPref, loadTerminalPrefs, savePref, TERMINAL_PREF_KEYS } from "@/features/terminal/constants/agentCli";
+import { agentIconUrl, AGENT_ICON_CLS, agentLaunchCommand, byobuLaunch, psmuxLaunch, canSkipPermissions, loadShellPref, loadTerminalPrefs, savePref, TERMINAL_PREF_KEYS } from "@/features/terminal/constants/agentCli";
 import { isMac } from "@/features/terminal/constants/shortcuts";
 import { openGitGraph } from "@/features/fileExplorer/lib/openGitGraph";
 import LocationPicker from "@/features/terminal/components/LocationPicker";
@@ -238,6 +238,8 @@ export default function NewTerminalModal({
   // Slot 1: Browser (row 1 right), or the spacer that keeps pairs aligned on the same row
   // Slot 2+: Claude CLI, Claude UI, then pairs CLI→UI, then CLI-only, Git Graph last
   const options = [null, browserOpt || { empty: true }, ...(claudeCli ? [claudeCli] : []), ...(claudeUi ? [claudeUi] : []), ...sortedPairs, ...cliOnly, ...(graphOpt ? [graphOpt] : [])];
+  // Only a Windows host lists shells to pick from; it gets psmux where others get Byobu.
+  const isWindowsHost = shells.length > 0;
   // A chat-UI pick has no terminal to put Byobu in.
   const byobuFor = (pick) => useByobu && !pick?.isAiUi;
   const canSkip = !agent?.isAiUi && canSkipPermissions(agent);
@@ -296,7 +298,8 @@ export default function NewTerminalModal({
       savePref(TERMINAL_PREF_KEYS.yolo, skipPermissions ? "1" : "0");
       savePref(TERMINAL_PREF_KEYS.byobu, useByobu ? "1" : "0");
       const yolo = skipPermissions && canSkipPermissions(picked);
-      const launch = byobuFor(picked) ? byobuLaunch(agentLaunchCommand(picked, yolo)) : picked;
+      const multiplex = isWindowsHost ? psmuxLaunch : byobuLaunch;
+      const launch = byobuFor(picked) ? multiplex(agentLaunchCommand(picked, yolo)) : picked;
       // An agent tab left unnamed takes the agent's name, not the host's generic "Term N";
       // a staged worktree names the tab after its branch instead.
       const suffix = suggestIndex ? ` ${suggestIndex}` : "";
@@ -579,7 +582,7 @@ export default function NewTerminalModal({
             </select>
           )}
           {!agent?.isAiUi && <div role="radiogroup" aria-label={t("terminal.launchMode")} className="grid grid-cols-2 gap-1 p-0.5 bg-surface-2 rounded-brand">
-            {[[false, t("terminal.launchPlain")], [true, t("terminal.launchByobu")]].map(([value, label]) => (
+            {[[false, t("terminal.launchPlain")], [true, t(isWindowsHost ? "terminal.launchPsmux" : "terminal.launchByobu")]].map(([value, label]) => (
               <button
                 key={label}
                 type="button"
@@ -592,7 +595,7 @@ export default function NewTerminalModal({
               </button>
             ))}
           </div>}
-          {byobuFor(agent) && agent && <p className="text-[11px] text-text-muted px-0.5">{t("terminal.byobuAgentHint", { agent: agent.short || agent.label })}</p>}
+          {byobuFor(agent) && agent && <p className="text-[11px] text-text-muted px-0.5">{t(isWindowsHost ? "terminal.psmuxAgentHint" : "terminal.byobuAgentHint", { agent: agent.short || agent.label })}</p>}
           {/* Always mounted — dimmed when the pick has no skip mode, so switching picks never resizes */}
           <label className={`flex items-center gap-2 px-0.5 select-none ${canSkip ? "cursor-pointer" : "opacity-50 cursor-not-allowed"}`}>
             <input
