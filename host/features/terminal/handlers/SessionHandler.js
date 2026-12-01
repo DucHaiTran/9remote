@@ -1,7 +1,7 @@
 import pty from "node-pty";
 import * as daemonClient from "../ptyDaemonClient.js";
 import { getDefaultShell, getDefaultCwd, buildShellEnv, saveSessionBuffer, loadSessionBuffer, deleteSessionBuffer, saveSessionMetadata, saveWorkspaces, loadSessionNote, saveSessionNote, deleteSessionNote, UPLOAD_DIR } from "../ptyHelper.js";
-import { resolveShell, getShellList, SESSION_NAME_MAX, AUTO_NAME_RE, OUTPUT_SLICE_BYTES } from "../constants.js";
+import { resolveShell, getShellList, defaultPlainShellId, SESSION_NAME_MAX, AUTO_NAME_RE, OUTPUT_SLICE_BYTES } from "../constants.js";
 import { createLogger } from "../../../lib/logger.js";
 
 const capsLogger = createLogger("terminal");
@@ -473,6 +473,7 @@ export function setupSessionHandlers(socket, io, sessions, workspaces, sessionWo
     const agentId = typeof agent === "string" ? agent : agent?.id || null;
     // Just-in-time browserUse skill — installs only if the feature is enabled.
     if (agentId) queueSkillInstall(engineFromAgent(agentId) || agentId);
+    if (!shellId && !agentId) shellId = defaultPlainShellId();
 
     try {
       const shellConfig = resolveShell(shellId);

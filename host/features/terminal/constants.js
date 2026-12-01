@@ -17,10 +17,11 @@ export function buildShellArgs(shellConfig) {
 }
 
 export const SHELL_OPTIONS = {
+  // First present one is the plain terminal's default: PowerShell 7, then Windows PowerShell.
   win32: [
-    { id: "cmd", label: "Command Prompt", path: "cmd.exe", args: [] },
+    { id: "pwsh", label: "PowerShell Core", path: "pwsh.exe", args: ["-NoLogo"] },
     { id: "powershell", label: "PowerShell", path: "powershell.exe", args: ["-NoLogo"] },
-    { id: "pwsh", label: "PowerShell Core", path: "pwsh.exe", args: ["-NoLogo"] }
+    { id: "cmd", label: "Command Prompt", path: "cmd.exe", args: [] }
   ],
   unix: [
     { id: "bash", label: "Bash", path: "/bin/bash", args: ["-l"] },
@@ -30,15 +31,27 @@ export const SHELL_OPTIONS = {
 };
 
 import fs from "fs";
+import path from "path";
+
+// powershell.exe lives in System32\WindowsPowerShell\v1.0 and pwsh.exe under Program Files,
+// so a binary counts as present when any PATH directory holds it.
+function onPath(exe) {
+  const sysRoot = process.env.SystemRoot || "C:\\Windows";
+  const dirs = [...(process.env.PATH || process.env.Path || "").split(";"), `${sysRoot}\\System32`];
+  return dirs.some((dir) => dir && fs.existsSync(path.join(dir, exe)));
+}
 
 // Filter Windows shells by binary existence.
 export function getShellList() {
   if (process.platform !== "win32") return [];
-  const sysRoot = process.env.SystemRoot || "C:\\Windows";
-  return SHELL_OPTIONS.win32.filter((s) => {
-    try { return fs.existsSync(s.path) || fs.existsSync(`${sysRoot}\\System32\\${s.path}`); }
-    catch { return true; }
-  });
+  return SHELL_OPTIONS.win32.filter((s) => onPath(s.path));
+}
+
+// A plain terminal opened without a picked shell: PowerShell on Windows. Agent terminals keep
+// the host's own default (COMSPEC), which their launch lines are written for.
+export function defaultPlainShellId() {
+  if (process.platform !== "win32") return null;
+  return getShellList().find((s) => s.id !== "cmd")?.id || null;
 }
 
 export function resolveShell(shellId) {
