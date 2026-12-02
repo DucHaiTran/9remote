@@ -85,7 +85,8 @@ export class ClaudeAdapter {
     this.pendingRequests = new Map();
     this.toolCalls = new Map();
     this.turnStreamedText = "";
-    this.stats = { totalCost: 0, inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, contextWindow: 0 };
+    // session*: sums over every turn since this process started (a respawn starts over).
+    this.stats = { totalCost: 0, inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, contextWindow: 0, sessionInputTokens: 0, sessionOutputTokens: 0, sessionTurns: 0, lastApiMs: 0 };
     // Set when OUR interrupt went out: the CLI's `result` echo of it must not end a newer turn; consumed by the echo, never by a prompt.
     this._interrupted = false;
     this.metadata = { model: "", sessionId: "", tools: [], skills: [], slashCommands: [] };
@@ -337,7 +338,11 @@ export class ClaudeAdapter {
         this.stats.outputTokens = data.usage.output_tokens || 0;
         this.stats.cacheReadInputTokens = data.usage.cache_read_input_tokens || 0;
         this.stats.cacheCreationInputTokens = data.usage.cache_creation_input_tokens || 0;
+        this.stats.sessionInputTokens += this.stats.inputTokens + this.stats.cacheReadInputTokens + this.stats.cacheCreationInputTokens;
+        this.stats.sessionOutputTokens += this.stats.outputTokens;
+        this.stats.sessionTurns += 1;
       }
+      if (data.duration_api_ms) this.stats.lastApiMs = Number(data.duration_api_ms) || 0;
       // modelUsage alone states the window size; the widest across models is what can overflow.
       if (data.modelUsage) {
         let contextWindow = 0;

@@ -9,6 +9,7 @@ import TerminalBeam from "@/shared/components/ui/TerminalBeam";
 import BranchBadge from "@/features/terminal/components/BranchBadge";
 import { useWorkspaceGit } from "@/features/terminal/hooks/useWorkspaceGit";
 import { isDefaultBranch } from "@/features/terminal/constants/terminalConfig";
+import { AiUsageMeter } from "./AiUsageMeter";
 
 // Colour by the shared mode icon, so a mode reads the same on every engine.
 const MODE_ICON_COLOR = {
@@ -129,8 +130,9 @@ export const AiStatusBar = memo(function AiStatusBar({
         )}
       </div>
 
-      {/* Right: branch (mobile, non-default only), New chat */}
+      {/* Right: token meter, branch (mobile, non-default only), New chat */}
       <div className="flex items-center gap-2.5 shrink-0">
+        <AiUsageMeter sessionId={sessionId} />
         {branch && !isDefaultBranch(branch) && (
           <BranchBadge
             branch={branch}

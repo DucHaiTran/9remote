@@ -91,3 +91,7 @@ export const PROMPT_ACK_TIMEOUT_MS = 5000;
 // user_message arrives (the host emits it before the ack). No echo past this
 // budget means the prompt died between ack and turn — offer Resend again.
 export const PROMPT_ECHO_TIMEOUT_MS = 3000;
+
+// Context meter in the status bar: fill at which it turns amber, then red (auto-compact nears).
+export const CONTEXT_FILL_WARN = 0.6;
+export const CONTEXT_FILL_DANGER = 0.85;

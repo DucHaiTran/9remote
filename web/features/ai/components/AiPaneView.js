@@ -6,7 +6,7 @@ import { useAiStore } from "@/shared/stores/aiStore";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useTheme } from "@/shared/theme/ThemeProvider";
 import { useI18n } from "@/shared/i18n";
-import { RefreshCw, Folder, ListChecks, Sparkles } from "@/shared/components/ui/Icon";
+import { RefreshCw, Folder, History, ListChecks, Sparkles } from "@/shared/components/ui/Icon";
 import { AiMessagesList } from "./AiMessagesList";
 import { Composer } from "./Composer";
 import { AiStatusBar } from "./AiStatusBar";
@@ -330,6 +330,18 @@ export const AiPaneView = memo(function AiPaneView({
                   {changedCount > MAX_CHANGED_BADGE ? `${MAX_CHANGED_BADGE}+` : changedCount}
                 </span>
               )}
+            </button>
+          )}
+          {/* Past conversations in this folder — resuming one swaps it into this pane. */}
+          {workspacePath && (
+            <button
+              onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              onTouchStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              onClick={(e) => { e.stopPropagation(); vibrate(); setActiveModal("sessions"); }}
+              className={OVERLAY_BTN_CLS}
+              title={t("agentHistory.title")}
+            >
+              <History size={16} className={OVERLAY_ICON_SM} />
             </button>
           )}
           {/* Reopen what this chat showed. Hiding the app closes the panel but not the
