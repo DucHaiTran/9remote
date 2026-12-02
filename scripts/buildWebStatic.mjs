@@ -21,7 +21,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const WEB_DIR = path.join(ROOT, "web");
 const DEFAULT_MIRROR_DIR = path.join(WEB_DIR, ".staticBuild");
-const ROOT_VERSION = JSON.parse(fs.readFileSync(path.join(WEB_DIR, "..", "package.json"), "utf-8")).version;
 const OUT_DIR = path.join(WEB_DIR, "out");
 
 // Top-level entries of web/ the mirror must not carry (build output, caches, secrets, other targets).
@@ -104,9 +103,7 @@ export function buildWebStatic({ depsDir } = {}) {
     execSync("node scripts/patchIos15Regex.mjs", { cwd: WEB_DIR, stdio: "inherit" });
   }
 
-  // The mirror sits one level deeper, so next.config's "../package.json" would read web's own
-  // package; hand it the monorepo's version instead.
-  const env = { ...process.env, STATIC_EXPORT: "1", NODE_ENV: "production", NREMOTE_APP_VERSION: ROOT_VERSION };
+  const env = { ...process.env, STATIC_EXPORT: "1", NODE_ENV: "production" };
   if (external) {
     // npx would look for `next` beside the mirror's package.json only; run the deps' own bin.
     execFileSync(process.execPath, [path.join(depsDir, "node_modules", "next", "dist", "bin", "next"), "build", "--webpack"], { cwd: mirrorDir, stdio: "inherit", env });

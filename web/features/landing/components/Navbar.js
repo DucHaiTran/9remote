@@ -5,6 +5,7 @@ import Link from "next/link";
 import { THEME, DOWNLOADS_PATH } from "../constants/landingConfig";
 import ThemeToggle from "@/shared/theme/ThemeToggle";
 import { useGithubStars } from "@/shared/hooks/useGithubStars";
+import { WEB_VERSION } from "@/shared/constants/appVersion";
 
 const LINKS = [
   { href: "#features", label: "Features" },
@@ -18,7 +19,7 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { formattedStars } = useGithubStars();
-  const version = process.env.NEXT_PUBLIC_SERVER_VERSION;
+  const version = WEB_VERSION;
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);

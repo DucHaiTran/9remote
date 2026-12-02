@@ -23,6 +23,7 @@ import { useInputMode } from "@/shared/hooks/useInputMode";
 import { useShortcutsModalStore } from "@/shared/stores/shortcutsModalStore";
 import Collapse from "@/shared/components/ui/Collapse";
 import { useAppName } from "@/shared/hooks/useAppName";
+import VersionLines from "@/shared/components/ui/VersionLines";
 
 
 // ---- Grouped settings shell (9love's settings screen) -----------------------
@@ -181,7 +182,6 @@ export default function MenuItems({
   const [isMobile, setIsMobile] = useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- SSR-safe read after mount
   useEffect(() => { setIsMobile(window.innerWidth < 768); }, []);
-  const webVersion = process.env.NEXT_PUBLIC_SERVER_VERSION;
   const appName = useAppName();
 
   const push = usePushToggle(subscribeToPush, unsubscribeFromPush);
@@ -527,15 +527,13 @@ export default function MenuItems({
       )}
 
       {/* Version + connection mode */}
-      <div className="flex items-center justify-end gap-2 mt-5 mr-1">
+      <div className="flex items-start justify-end gap-2 mt-5 mr-1">
         {connectionMode === "local" && (
           <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-green-500/15 text-green-400">
             LAN
           </span>
         )}
-        <p className="text-text-muted text-[12px]">
-          {appName} · {t("menu.version")} {webVersion}{(hostVersion || agentVersion) ? ` / 9Remote ${hostVersion || agentVersion}` : ""}
-        </p>
+        <VersionLines appName={appName} hostVersion={hostVersion || agentVersion} className="text-right" />
       </div>
     </div>
   );

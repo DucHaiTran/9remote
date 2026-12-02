@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { THEME } from "../constants/landingConfig";
+import { WEB_VERSION } from "@/shared/constants/appVersion";
 
 const PRODUCT_LINKS = [
   { href: "/login", label: "Remote", internal: true },
@@ -36,7 +37,7 @@ function FooterLink({ href, label, internal }) {
 }
 
 export default function Footer() {
-  const version = process.env.NEXT_PUBLIC_SERVER_VERSION;
+  const version = WEB_VERSION;
 
   return (
     <footer

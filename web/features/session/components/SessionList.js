@@ -23,6 +23,7 @@ import { reloadWhenHostReady } from "@/shared/utils/hostReady";
 import SessionBackgroundModal from "@/features/terminal/components/SessionBackgroundModal";
 import { useAppName } from "@/shared/hooks/useAppName";
 import { appVariant } from "@/shared/constants/appName";
+import { WEB_VERSION } from "@/shared/constants/appVersion";
 
 // Mobile-only: on desktop the sidebar already lists workspaces and terminals with more
 // operations, so this screen would only be a larger, weaker copy of it.
@@ -151,7 +152,7 @@ export default function SessionList({
           <img src="/icon-192.png" alt="9Remote" draggable={false} className="w-5 h-5 rounded-brand flex-shrink-0" />
           <h1 className="text-text text-lg font-semibold truncate">{t("sessions.headerTitle")}</h1>
           <span title={appName} className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-brand-500/15 text-brand-500 flex-shrink-0">
-            {appVariant(appName)} {process.env.NEXT_PUBLIC_SERVER_VERSION}
+            {appVariant(appName)} {WEB_VERSION}
           </span>
           <span
             className={`w-2 h-2 rounded-full flex-shrink-0 ${connected ? "bg-green-500" : "bg-red-500 animate-pulse"}`}

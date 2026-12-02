@@ -1,12 +1,10 @@
 /** @type {import('next').NextConfig} */
-import { readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = path.resolve(__dirname, "..");
-const rootPkg = JSON.parse(readFileSync("../package.json", "utf-8"));
 
 const isStaticExport = process.env.STATIC_EXPORT === "1";
 if (!isStaticExport) {
@@ -45,8 +43,6 @@ const nextConfig = {
   ],
   env: {
     NEXT_PUBLIC_WORKER_URL: process.env.NEXT_PUBLIC_WORKER_URL || "https://9remote.cc",
-    // The static build runs from a mirror one level deeper and passes the real version in.
-    NEXT_PUBLIC_SERVER_VERSION: process.env.NREMOTE_APP_VERSION || rootPkg.version,
     NEXT_PUBLIC_STATIC_EXPORT: process.env.STATIC_EXPORT || "0",
   },
   ...(isStaticExport ? {} : {

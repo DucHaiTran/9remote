@@ -4,6 +4,7 @@ import { Fragment, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { THEME, HALVES, detectOs, DOWNLOADS_PATH, LATEST_BUILD, versionOf, APP_STORE_URL, PLAY_STORE_URL } from "../constants/landingConfig";
 import { copyText } from "@/shared/utils/clipboard";
+import { WEB_VERSION } from "@/shared/constants/appVersion";
 
 // Mirror-tabbed cards — both halves get the same segmented control + body row
 const HALF_TABS = {
@@ -22,8 +23,8 @@ const OS_LABEL = { macos: "macOS", windows: "Windows" };
 const INSTALLER_EXT = { macos: ".dmg", windows: ".exe" };
 
 export default function AgentClientSection() {
-  const version = process.env.NEXT_PUBLIC_SERVER_VERSION;
-  // The desktop build's own version — NEXT_PUBLIC_SERVER_VERSION tracks the web app
+  const version = WEB_VERSION;
+  // The desktop build's own version — WEB_VERSION tracks the web app
   const desktopVersion = versionOf(LATEST_BUILD.tag);
   // Server + first paint use "other" so hydration matches; real OS swaps in after mount
   const os = useSyncExternalStore(() => () => {}, detectOs, () => "other");

@@ -27,6 +27,7 @@ import { isLoopbackOrigin } from "@/shared/utils/localOrigin";
 import { parsePairingInput } from "@/features/hosts/lib/parsePairingInput";
 import { finishPairingLogin, armPairingSave } from "@/features/hosts/lib/switchHost";
 import { AGENT_PORT } from "@/shared/constants/API";
+import { WEB_VERSION } from "@/shared/constants/appVersion";
 
 
 function LoginContent() {
@@ -42,7 +43,7 @@ function LoginContent() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [loginLoadingKey, setLoginLoadingKey] = useState(null);
   const [localServerKey, setLocalServerKey] = useState(null);
-  const version = process.env.NEXT_PUBLIC_SERVER_VERSION;
+  const version = WEB_VERSION;
 
   const { token: githubToken, clearToken: clearGithubToken } = useGithub();
   const { getAuth, setAuth } = useSessionStorage();

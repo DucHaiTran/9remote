@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 /**
- * Sync version from root package.json to host + desktop manifests
+ * Sync version from root package.json to host + desktop manifests, and the web's
+ * version file (imported by the UI, so a dev server picks a bump up without a restart)
  */
 
 import fs from "fs";
@@ -30,6 +31,14 @@ for (const rel of JSON_TARGETS) {
   pkg.version = version;
   fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n");
   updated.push(rel);
+}
+
+const webRel = "web/shared/constants/webVersion.json";
+const webFile = path.join(ROOT, webRel);
+const webCurrent = fs.existsSync(webFile) ? JSON.parse(fs.readFileSync(webFile, "utf-8")).version : null;
+if (webCurrent !== version) {
+  fs.writeFileSync(webFile, JSON.stringify({ version }, null, 2) + "\n");
+  updated.push(webRel);
 }
 
 // Cargo.toml: only the [package] version, never a dependency's
