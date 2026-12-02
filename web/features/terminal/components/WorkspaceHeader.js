@@ -29,6 +29,7 @@ export default function WorkspaceHeader({
   dragHandlers = null,
   statusMap = null,
   mobile = false,
+  hostCaption = null,          // "Host NAME: version", first line of the menu
   menuAnchor = null,           // { left, top } — opens the "..." menu there (right-click, long-press)
   onMenuClose = null,
   onContextMenu = null
@@ -158,6 +159,7 @@ export default function WorkspaceHeader({
           anchor={menuAnchor}
           onClose={onMenuClose || undefined}
           items={[
+            hostCaption && { info: true, label: hostCaption },
             onNewTerminal && connected && {
               icon: Plus, label: t("terminal.newTerminal"),
               onClick: () => onNewTerminal()

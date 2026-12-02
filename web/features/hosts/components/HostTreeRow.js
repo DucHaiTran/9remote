@@ -41,6 +41,7 @@ export default function HostTreeRow({
   showAdd = true,
   // Per-host update state: spinner while one runs.
   hostUpdating = false,
+  version = null,              // the host's running version, captioned in its menu
   // Per-host feature doors — rendered only when the host reports the capability.
   onOpenRemote = null,
   onOpenMobile = null,
@@ -156,6 +157,7 @@ export default function HostTreeRow({
             anchor={menuAt}
             onClose={() => setMenuAt(null)}
             items={[
+              version && { info: true, label: `Host ${displayLabel}: ${version}` },
               onRename && hostKey && {
                 icon: Pencil, label: t("sessions.editName"),
                 onClick: () => setRename(displayLabel)

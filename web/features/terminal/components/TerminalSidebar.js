@@ -389,6 +389,11 @@ function TerminalSidebar({
           className="fixed z-[70] menu-popover p-1 min-w-[160px] pop-in"
           style={{ left: ctxPos.left, top: ctxPos.top }}
         >
+          {currentHost?.version && (
+            <div className="px-2.5 pt-1 pb-1.5 mb-0.5 text-[10px] text-text-subtle border-b border-border-subtle truncate">
+              Host {currentHost.label || "Local"}: {currentHost.version}
+            </div>
+          )}
           {/* Only a yellow terminal has something to mark read; typing/giving it a prompt
               does the same thing, this is the explicit door. First, amber: it clears the
               badge the user came here for. */}

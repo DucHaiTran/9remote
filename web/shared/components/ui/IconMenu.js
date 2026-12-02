@@ -86,7 +86,10 @@ export default function IconMenu({
             className="fixed z-[70] menu-popover p-1 min-w-[160px] pop-in shadow-xl"
             style={{ left: pos.left, top: pos.top }}
           >
-            {visible.map(({ icon: Icon, label: text, danger, amber, onClick }) => (
+            {visible.map(({ icon: Icon, label: text, danger, amber, onClick, info }) => info ? (
+              // A caption, not an action: e.g. which host version this row lives on.
+              <div key={text} className="px-2.5 pt-1 pb-1.5 mb-0.5 text-[10px] text-text-subtle border-b border-border-subtle truncate">{text}</div>
+            ) : (
               <button
                 key={text}
                 type="button"

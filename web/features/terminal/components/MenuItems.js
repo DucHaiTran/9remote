@@ -124,7 +124,7 @@ export default function MenuItems({
   const inputMode = useInputMode();
   const openShortcuts = useShortcutsModalStore((s) => s.open);
   const closeMenu = useSlideMenuStore((s) => s.close);
-  const { connectionMode = "tunnel", hostVersion, agentVersion } = useSlideMenuStore((s) => s.context);
+  const { connectionMode = "tunnel" } = useSlideMenuStore((s) => s.context);
   const buttonToggles = useButtonToggles();
   // Same toggle list as the desktop settings screen: each button names its page
   // (`section`). Remote desktop is not offered on mobile.
@@ -533,7 +533,7 @@ export default function MenuItems({
             LAN
           </span>
         )}
-        <VersionLines appName={appName} hostVersion={hostVersion || agentVersion} className="text-right" />
+        <VersionLines appName={appName} className="text-right" />
       </div>
     </div>
   );

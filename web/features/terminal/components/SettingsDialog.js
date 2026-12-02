@@ -80,7 +80,6 @@ export default function SettingsDialog({
   // Plugins tab is not gated on MCP support: it also hosts the client-side voice config.
 
   const appName = useAppName();
-  const hostVersion = context.hostVersion || context.agentVersion;
   const hideActions = useMemo(() => context.hideActions || [], [context.hideActions]);
   const isApp = typeof window !== "undefined" && (
     window.matchMedia("(display-mode: standalone)").matches || !!window.ReactNativeWebView
@@ -175,7 +174,7 @@ export default function SettingsDialog({
             })}
           </div>
           <div className="px-4 py-3 border-t border-border flex items-start gap-2">
-            <VersionLines appName={appName} hostVersion={hostVersion} className="flex-1" />
+            <VersionLines appName={appName} className="flex-1" />
             {context.connectionMode === "local" && (
               <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-green-500/15 text-green-400 flex-shrink-0">LAN</span>
             )}

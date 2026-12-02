@@ -272,6 +272,7 @@ export default function HostTree({
         collapsed={!open}
         meta={connecting ? <Loader2 size={12} className="animate-spin text-text-subtle" /> : null}
         hostUpdating={!!host.updating}
+        version={host.version || null}
         onOpenRemote={online && host.remoteAvailable && onOpenRemoteHost ? () => onOpenRemoteHost(host.key) : null}
         onOpenMobile={online && host.mobileAvailable && onOpenMobileHost && !host.updating ? () => onOpenMobileHost(host.key) : null}
         onToggleCollapse={expandable ? () => {
@@ -366,6 +367,7 @@ export default function HostTree({
                     hostKey: fleetConn ? host.key : null
                   }) : null}
                   onAddWorkspace={menuAddWorkspace}
+                  hostCaption={host.version ? `Host ${host.label || "Local"}: ${host.version}` : null}
                   onRename={actions.renameWorkspace && rawId != null ? () => setWsRename({ id: rawId, value: workspace.name, folder: workspaceFolderName(workspace) }) : null}
                   onDelete={actions.deleteWorkspace && rawId != null ? () => setWsDelete({ id: rawId, name: workspace.name }) : null}
                 />
@@ -482,6 +484,7 @@ export default function HostTree({
                             anchor={sessMenu?.id === s.id ? sessMenu : null}
                             onClose={() => setSessMenu(null)}
                             items={[
+                              host.version && { info: true, label: `Host ${host.label || "Local"}: ${host.version}` },
                               // Same rule as the sidebar's context menu: only a finished terminal has a badge to clear.
                               st === "done" && {
                                 icon: Check,
