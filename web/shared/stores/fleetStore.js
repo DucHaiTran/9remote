@@ -218,7 +218,9 @@ export const useFleetStore = create((set, get) => ({
         state,
         tool: tool !== undefined ? tool : cur?.tool,
         since,
-        ...(conversationId || cur?.conversationId ? { conversationId: conversationId || cur?.conversationId } : {})
+        ...(conversationId || cur?.conversationId ? { conversationId: conversationId || cur?.conversationId } : {}),
+        // The foreground reading comes with statusState only; a status change keeps it.
+        ...(cur?.fg ? { fg: cur.fg } : {})
       };
       if (sameEntry(cur, next)) return prev;
       return { hosts: { ...prev.hosts, [key]: { ...h, statusMap: { ...h.statusMap, [sessionId]: next } } } };

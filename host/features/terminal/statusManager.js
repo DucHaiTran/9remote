@@ -125,6 +125,16 @@ export function getLiveConversations() {
 // Agent CLI per session detected without hooks (typed launch line or OSC title).
 // Fills `tool` only where no hook entry provided one; hook events stay authoritative.
 const sessionAgents = new Map();
+// What the terminal runs right now, from fgProbe: { agent, mux }. Display only.
+const sessionFg = new Map();
+
+/** Returns true when the reading differs from the last one. */
+export function setSessionFg(sessionId, fg) {
+  const prev = sessionFg.get(sessionId);
+  if (prev && prev.agent === fg.agent && prev.mux === fg.mux) return false;
+  sessionFg.set(sessionId, fg);
+  return true;
+}
 const agentChangeCallbacks = new Set();
 
 // Set while a shell reading is being confirmed — see onProcessChange.
@@ -290,6 +300,7 @@ function replayConversation(sessionId, agent, metadata) {
 export function forgetSession(sessionId) {
   if (!sessionId) return;
   clearSessionAgent(sessionId);
+  sessionFg.delete(sessionId);
   sessionStatus.delete(sessionId);
   lastOutputAt.delete(sessionId);
   reaped.delete(sessionId);
@@ -474,6 +485,7 @@ export function getStatuses() {
     if (!out[id]) out[id] = { tool: agentId };
     else if (!out[id].tool) out[id] = { ...out[id], tool: agentId };
   }
+  for (const [id, fg] of sessionFg) out[id] = { ...(out[id] || {}), fg };
   return out;
 }
 

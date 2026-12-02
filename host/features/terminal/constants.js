@@ -67,6 +67,15 @@ export function resolveShell(shellId) {
   return { id: label, label, path: envShell, args: ["-l"] };
 }
 
+// Foreground probe (fgProbe.js): how often terminals are read, how often an unknown
+// terminal's shell is looked for again, and the bounds on each read.
+export const FG_PROBE = {
+  POLL_MS: 2000,
+  RESCAN_MS: 10000,
+  MAX_HOPS: 12,
+  TMUX_TIMEOUT_MS: 1500
+};
+
 // PTY bounds: narrow cols irreversibly reflows scrollback.
 export const RESIZE_MIN_COLS = 20;
 export const RESIZE_MIN_ROWS = 4;

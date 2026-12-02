@@ -434,7 +434,7 @@ export default function HostTree({
                       <span className={`w-2 h-2 rounded-full flex-shrink-0 term-dot ${v.cls}${v.pulse ? ` pulse-${v.pulse}` : ""}`} style={{ background: v.dot }} />
                       <span className="flex-1 min-w-0 flex flex-col">
                         <span className={`flex items-center gap-1.5 min-w-0 ${isActive ? "font-medium" : ""}`}>
-                          <SessionAgentIcon agent={agentBySession?.[s.id] ?? s.agent} tool={host.statusMap?.[s.id]?.tool} />
+                          <SessionAgentIcon agent={agentBySession?.[s.id] ?? s.agent} tool={host.statusMap?.[s.id]?.tool} fg={host.statusMap?.[s.id]?.fg} />
                           <span className={`${mobile ? "text-[17px]" : "text-[11px]"} truncate`} data-tip={title}>{title}</span>
                           {hidden && onUnhidePane && (
                             <button

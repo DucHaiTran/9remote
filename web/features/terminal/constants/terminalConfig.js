@@ -33,6 +33,15 @@ export const MAX_LIVE_PANES = 12;
 // Touch long-press → drag-to-reorder on a session row: hold this long without
 // moving to arm, and cancel the hold past this much movement (it's a scroll).
 export const DRAG_HOLD_MS = 250;
+// How many recently shown sessions the quick switcher keeps.
+export const RECENT_SESSIONS_MAX = 12;
+// Corner badge on a session icon while it runs inside a terminal multiplexer.
+export const MUX_BADGES = {
+  byobu: { letter: "B", color: "#e95420" },
+  tmux: { letter: "T", color: "#1bb91f" },
+  psmux: { letter: "P", color: "#2d7dd2" },
+  screen: { letter: "S", color: "#8b919c" }
+};
 // After a hold opens a menu on release, the click that follows it is not a tap on the row.
 export const CLICK_SWALLOW_MS = 400;
 export const DRAG_MOVE_TOLERANCE_PX = 8;

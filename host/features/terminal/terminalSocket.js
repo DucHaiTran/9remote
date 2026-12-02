@@ -21,12 +21,14 @@ import { markSubscriptionDisconnected } from "./pushManager.js";
 import { clearNotification } from "./notificationManager.js";
 import { touchWorking, touchOutput, startReaper, getStatuses, getStatus, getConversation, setSessionAgent, getSessionAgent, clearSessionAgent, clearStatus, forgetSession, onAgentChange, restoreConversation, setConversationPersister, onAutoNameRequest, onProcessChange, confirmShellClear, isPendingShellClear, applyEvent, scheduleDoneCommit } from "./statusManager.js";
 import { agentIdFromTitle } from "./agentCatalog.js";
+import { fgProbeSupported, probeForegrounds } from "./fgProbe.js";
+import { setSessionFg } from "./statusManager.js";
 import { resumeCommand } from "./agentHistory.js";
 import { engineFromAgent } from "./conversationModes.js";
 import { sendTerminalInput, CLEAR_LINE } from "./sessionMode.js";
 import { broadcast, activeProtocols } from "../../transport/broadcast.js";
 import { nextSeq, currentSeq, cacheChunk, clearSession as clearSeqSession } from "./seqStore.js";
-import { AUTO_NAME_DEBOUNCE_MS, OUTPUT_SLICE_BYTES, RESPAWN_RESUME_DELAY_MS } from "./constants.js";
+import { AUTO_NAME_DEBOUNCE_MS, OUTPUT_SLICE_BYTES, RESPAWN_RESUME_DELAY_MS, FG_PROBE } from "./constants.js";
 import { createLogger } from "../../lib/logger.js";
 
 const termLogger = createLogger("terminal");
@@ -417,6 +419,18 @@ export function setupTerminalSocket(io, apiKey) {
 
     // Clear stuck "working" entries (agent crashed / Stop hook never fired).
     startReaper((sessionId) => broadcast(io, "statusState", getStatuses()));
+    // Session icons follow what each terminal runs (agent / tmux / byobu), read off /proc.
+    if (fgProbeSupported) {
+      let probing = false;
+      setInterval(async () => {
+        if (probing) return;
+        probing = true;
+        const fgs = await probeForegrounds([...sessions.keys()]).finally(() => { probing = false; });
+        let changed = false;
+        for (const [id, fg] of fgs) changed = setSessionFg(id, fg) || changed;
+        if (changed) broadcast(io, "statusState", getStatuses());
+      }, FG_PROBE.POLL_MS).unref?.();
+    }
     // Hookless agent detection (launch line / OSC title) → push new tool to clients
     onAgentChange(() => broadcast(io, "statusState", getStatuses()));
 
