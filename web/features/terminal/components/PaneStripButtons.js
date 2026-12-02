@@ -5,6 +5,7 @@ import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useFleetStore } from "@/shared/stores/fleetStore";
+import RecentSessionsButton from "./RecentSessionsButton";
 
 // Mobile-only cluster in the pane's top strip — title or pinned checklist,
 // whichever holds the slot. These three leave the terminal for another screen;
@@ -26,6 +27,7 @@ export default function PaneStripButtons({ onOpenRemote, onOpenMobile }) {
       onMouseDown={(e) => e.stopPropagation()}
       onTouchStart={(e) => e.stopPropagation()}
     >
+      <RecentSessionsButton />
       {showButton("remote") && onOpenRemote && (
         <button onClick={() => { vibrate(); onOpenRemote(); }} className={cls} title={t("menu.remoteDesktop")}>
           <Monitor size={16} />

@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronRight, Folder, GitFork, History, Pencil, Plus, Trash2 } from "@/shared/components/ui/Icon";
+import { ChevronRight, Copy, Folder, GitFork, History, Pencil, Plus, Trash2 } from "@/shared/components/ui/Icon";
+import { copyText } from "@/shared/utils/clipboard";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
 import IconMenu from "@/shared/components/ui/IconMenu";
@@ -164,6 +165,10 @@ export default function WorkspaceHeader({
             onAddWorkspace && connected && {
               icon: Folder, label: t("workspaces.newWorkspace"),
               onClick: () => onAddWorkspace()
+            },
+            workspace.path && {
+              icon: Copy, label: t("files.copyPath"),
+              onClick: () => copyText(workspace.path)
             },
             onRename && {
               icon: Pencil, label: t("workspaces.rename"),

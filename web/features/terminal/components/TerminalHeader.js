@@ -35,6 +35,8 @@ import { useDragReorder } from "@/features/terminal/hooks/useDragReorder";
 import { useGithubStars } from "@/shared/hooks/useGithubStars";
 import { GITHUB_REPO_URL } from "@/shared/constants/github";
 import { agentIconUrl, AGENT_ICON_CLS } from "@/features/terminal/constants/agentCli";
+import { iconAgentOf, MuxBadge, PlainShellGlyph } from "@/features/terminal/components/SessionAgentIcon";
+import RecentSessionsButton from "@/features/terminal/components/RecentSessionsButton";
 import { PANEL_HEADER_H_CLASS } from "@/shared/constants/layout";
 import JarvisView from "@/features/jarvis/components/JarvisView";
 import { useJarvisStore } from "@/shared/stores/jarvisStore";
@@ -468,7 +470,10 @@ function TerminalHeader({
     const tabName = session.name || t("terminal.defaultName");
     // The agent's own icon, or — for a chat UI, whose id carries a "-ui" suffix no
     // icon file has — the engine's CLI icon.
-    const tabIcon = agentIconUrl(agentBySession[session.id]) || agentIconUrl(agentBySession[session.id]?.replace(/-ui$/, ""));
+    // The host's foreground reading (fg) overrides the pinned agent once it has quit.
+    const fg = sessionStatus[session.id]?.fg;
+    const iconAgent = iconAgentOf(agentBySession[session.id], fg, agentBySession[session.id]);
+    const tabIcon = agentIconUrl(iconAgent) || agentIconUrl(iconAgent?.replace(/-ui$/, ""));
     return (
       <div
         key={session.id}
@@ -509,13 +514,13 @@ function TerminalHeader({
         <div className="w-3.5 h-3.5 flex items-center justify-center shrink-0">
           {/* A quiet tab shows WHO lives here; the state dot only takes the slot when
               there is a state worth reporting (working/blocked/done) or no icon to show. */}
-          {st === "idle" && tabIcon ? (
-            <img
-              src={tabIcon}
-              alt=""
-              draggable={false}
-              className={`w-3.5 h-3.5 object-contain ${AGENT_ICON_CLS}`}
-            />
+          {st === "idle" && (tabIcon || fg?.mux) ? (
+            <span className="relative inline-flex">
+              {tabIcon
+                ? <img src={tabIcon} alt="" draggable={false} className={`w-3.5 h-3.5 object-contain ${AGENT_ICON_CLS}`} />
+                : <PlainShellGlyph size={14} />}
+              <MuxBadge mux={fg?.mux} />
+            </span>
           ) : (
             <span
               className={`w-1.5 h-1.5 rounded-full term-dot ${v.cls}${v.pulse ? ` pulse-${v.pulse}` : ""}`}
@@ -768,6 +773,7 @@ function TerminalHeader({
       {/* `isSameMachine()` (page served from this very machine) only rules remote
           out for the ACTIVE host — a foreign host in view is a different machine,
           so its own desktop is a legitimate target. */}
+      <RecentSessionsButton className="hidden sm:block" />
       {showButton("remote") && canRemote && (hostKey || !isSameMachine()) && (
         <button
           onClick={() => { vibrate(); (hostKey ? onOpenRemoteHost : onOpenRemote)?.(hostKey || undefined); }}

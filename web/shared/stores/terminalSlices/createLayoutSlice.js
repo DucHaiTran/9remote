@@ -1,5 +1,5 @@
 import {
-  SIDEBAR_WIDTH, RIGHT_PANEL_WIDTH, EDITOR_PANEL_WIDTH, MOBILE_PANEL_WIDTH, PANE_WIDTH, DESKTOP_BREAKPOINT
+  SIDEBAR_WIDTH, RIGHT_PANEL_WIDTH, EDITOR_PANEL_WIDTH, MOBILE_PANEL_WIDTH, PANE_WIDTH, DESKTOP_BREAKPOINT, RECENT_SESSIONS_MAX
 } from "@/features/terminal/constants/terminalConfig";
 import { UNGROUPED_KEY } from "@/features/terminal/lib/paneLayout";
 
@@ -57,6 +57,15 @@ export const createLayoutSlice = (set, get) => ({
 
   // Desktop tab groups per workspace key (features/terminal/lib/tabGroups.js), kept per browser.
   tabGroupsByWs: {},
+  // Sessions most recently shown, newest first, across every host — the quick switcher's list.
+  recentSessionIds: [],
+  // Set by the workspace layout: opens a session on any host (not persisted).
+  jumpToSession: null,
+  setJumpToSession: (fn) => set({ jumpToSession: fn }),
+  touchRecentSession: (id) => set((state) => {
+    if (!id || state.recentSessionIds[0] === id) return state;
+    return { recentSessionIds: [id, ...state.recentSessionIds.filter((x) => x !== id)].slice(0, RECENT_SESSIONS_MAX) };
+  }),
   setTabGroups: (wsKey, value) => set((state) => ({ tabGroupsByWs: { ...state.tabGroupsByWs, [wsKey]: value } })),
 
   // Pane width per workspace (px). null/missing = auto

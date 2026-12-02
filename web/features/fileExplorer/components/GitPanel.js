@@ -155,7 +155,10 @@ export default function GitPanel({ workspace, fileBus, onBack, onOpenFile, initi
           </svg>
         </button>
         <h1 className="text-text text-lg font-semibold truncate flex items-center gap-2">
-          {t("git.title")}{branch ? <span className="text-text-muted font-normal"> · {branch}</span> : null}
+          {t("git.title")}
+          {/* Which folder: the same screen serves every workspace and worktree. */}
+          {workspace && <span className="text-text-muted font-normal truncate"> · {workspace.split(/[\\/]/).filter(Boolean).pop()}</span>}
+          {branch ? <span className="text-text-muted font-normal"> · {branch}</span> : null}
           {ahead > 0 && <span className="text-xs font-medium px-1.5 py-0.5 rounded-brand bg-brand-500/15 text-brand-500">↑{ahead}</span>}
           {behind > 0 && <span className="text-xs font-medium px-1.5 py-0.5 rounded-brand bg-surface-3 text-text-muted">↓{behind}</span>}
         </h1>

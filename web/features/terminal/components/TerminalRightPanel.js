@@ -414,6 +414,9 @@ function TerminalRightPanel({
                   )}
                 </div>
               )}
+              {roots.length === 1 && (
+                <FolderStrip name={roots[0].name || roots[0].path.split(/[\\/]/).pop()} branch={roots[0].branch} title={roots[0].path} />
+              )}
               {roots.map((root) => (
             <RootSection
               key={root.path}
@@ -451,6 +454,10 @@ function TerminalRightPanel({
                 {[...mainRepos, ...subRepos].map((r) => <option key={r.path} value={r.path}>{r.relPath || r.name}</option>)}
               </select>
             )}
+            {mainRepos.length + subRepos.length <= 1 && graphRepo && (() => {
+              const repo = [...mainRepos, ...subRepos].find((r) => r.path === graphRepo);
+              return <FolderStrip name={repo?.relPath || repo?.name || graphRepo.split(/[\\/]/).pop()} branch={repo?.branch} title={graphRepo} />;
+            })()}
             {graphRepo ? (
               <div className="flex-1 min-h-0">
                 <GitGraphView key={graphRepo} workspace={graphRepo} fileBus={activeFileBus} onShowChanges={() => onTabChange("git")} />
@@ -640,6 +647,19 @@ function SearchResults({ results, loading, query, searchDir, workspace, onOpen }
 }
 
 // A worktree root gets its own collapsible section; a lone root renders bare.
+// The folder a tab is showing, styled like the Git tab's repo header so the three tabs
+// all say which folder they are about.
+function FolderStrip({ name, branch = null, title = "" }) {
+  if (!name) return null;
+  return (
+    <div className="px-2 py-1 flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-text-muted bg-surface-3/80 border-b border-border-subtle flex-shrink-0" title={title || name}>
+      <Folder size={11} className="flex-shrink-0" />
+      <span className="truncate flex-1 text-left">{name}</span>
+      {branch && <span className="text-text-subtle normal-case tracking-normal truncate max-w-[45%]" title={branch}>{branch}</span>}
+    </div>
+  );
+}
+
 function RootSection({ root, multiple, isOpen, onToggle, onRemove = null, removeLabel = "", children }) {
   if (!multiple) return <div className="flex-1 min-h-0 flex flex-col">{children}</div>;
   return (

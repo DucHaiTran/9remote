@@ -472,6 +472,18 @@ export default function WorkspaceLayout({ children }) {
   // Host-aware terminal create — ONE door for every "+ new terminal": whichever
   // host owns the target workspace gets the session (main via nav, a fleet host
   // via its own bus with the workspace id unscoped).
+  // Quick switcher: remember what was shown, and let it open a session on any host.
+  useEffect(() => {
+    if (activeSessionId) useTerminalStore.getState().touchRecentSession(activeSessionId);
+  }, [activeSessionId]);
+  // One stable function in the store; it reads the latest nav through a ref.
+  const navRef = useRef(nav);
+  navRef.current = nav;
+  useEffect(() => {
+    useTerminalStore.getState().setJumpToSession((id) => navRef.current.handleSelectSession(id));
+    return () => useTerminalStore.getState().setJumpToSession(null);
+  }, []);
+
   const createSessionOnHost = useCallback((name, wsId, shellId, cwd, agent, yolo, nameIsAuto) => {
     // Fallback prefix match: a fleet workspace just created may not be in the
     // merged list yet (refetch pending) — its scoped id still names its host.

@@ -463,6 +463,7 @@ export default {
     launchByobu: "Byobu",
     byobuAgentHint: "Byobu opens first: a new session starts {agent}, an existing one opens as it is.",
     launchPsmux: "psmux",
+    recentSessions: "Recent sessions",
     psmuxAgentHint: "Opens a new psmux session running {agent}.",
     plainShell: "Terminal",
     nameLabel: "Name (optional)",
@@ -474,6 +475,17 @@ export default {
   ai: {
     newChatTitle: "Start a new chat?",
     newChatMessage: "The current chat will be closed and replaced by a new one.",
+    usageTitle: "Token usage",
+    usageContext: "Context window",
+    usageLastTurn: "Last turn (in / out)",
+    usageCache: "Cache",
+    usageCacheRead: "read",
+    usageCacheWrite: "written",
+    usageSession: "This chat ({n} turns, in / out)",
+    usageApiTime: "Last turn API time",
+    usageCost: "Cost (API price equivalent)",
+    usageModel: "Model",
+    usageNote: "Chat totals count from when this chat process started. On a subscription the cost is what the same tokens would cost on the API, not a charge.",
     newChatConfirm: "New chat"
   },
   files: {
