@@ -22,10 +22,11 @@ export function MuxBadge({ mux }) {
 
 // Which agent a terminal's icon shows. A chat UI keeps its own. Where the host reads the
 // terminal's foreground (`fg`), that wins: an agent quit with Ctrl+C turns back into a
-// shell, and one started by hand in a plain terminal shows up. Otherwise `fallback`.
+// shell, and one started by hand in a plain terminal shows up. Otherwise `fallback`
+// (also when fg names only a multiplexer: Windows knows psmux, not what runs in it).
 export function iconAgentOf(pinned, fg, fallback) {
   if (pinned?.endsWith?.("-ui")) return pinned;
-  return fg ? fg.agent : fallback;
+  return fg && fg.agent !== undefined ? fg.agent : fallback;
 }
 
 // A plain shell's avatar: black tile + white prompt glyph, same rounding as the agents' favicons

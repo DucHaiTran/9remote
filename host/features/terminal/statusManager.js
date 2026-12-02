@@ -128,6 +128,37 @@ const sessionAgents = new Map();
 // What the terminal runs right now, from fgProbe: { agent, mux }. Display only.
 const sessionFg = new Map();
 
+/**
+ * Hosts with no foreground reading (Windows ConPTY): a multiplexer started from the
+ * shell's prompt line. `agent` stays unset so the icon keeps the hook-reported tool.
+ */
+export function markMux(sessionId, mux) {
+  if (!sessionId || sessionFg.get(sessionId)?.mux === mux) return;
+  sessionFg.set(sessionId, { mux });
+  for (const cb of agentChangeCallbacks) { try { cb(sessionId, null); } catch {} }
+}
+
+/**
+ * Hosts with no foreground reading: the shell printed its prompt (9Remote's prompt
+ * hook emits OSC 7), so whatever ran in front — agent or multiplexer — has exited,
+ * however it was quit (Ctrl+C twice, Ctrl+D, exit). A finished/blocked badge stays
+ * until seen; only the agent goes. Returns "idle", "kept", or null (nothing to clear).
+ */
+export function onShellPrompt(sessionId) {
+  const status = getStatus(sessionId);
+  const fg = sessionFg.get(sessionId);
+  const bare = fg && fg.agent === null && !fg.mux;
+  if (bare && !sessionAgents.has(sessionId) && !status?.tool && !conversations.has(sessionId)) return null;
+  const keep = status && (status.state === STATES.DONE || status.state === STATES.BLOCKED) ? { ...status, tool: null } : null;
+  clearSessionAgent(sessionId);
+  // An explicit "nothing in front": the tab icon otherwise falls back to the agent the
+  // terminal was created for. Dropped again when an agent starts (setSessionAgent).
+  sessionFg.set(sessionId, { agent: null, mux: null });
+  if (!keep) return "idle";
+  sessionStatus.set(sessionId, keep);
+  return "kept";
+}
+
 /** Returns true when the reading differs from the last one. */
 export function setSessionFg(sessionId, fg) {
   const prev = sessionFg.get(sessionId);
@@ -143,6 +174,8 @@ const pendingShellClear = new Set();
 export function setSessionAgent(sessionId, agentId) {
   if (!sessionId || !agentId || sessionAgents.get(sessionId) === agentId) return;
   sessionAgents.set(sessionId, agentId);
+  // A reading of "nothing in front" is stale now; Linux's next probe refreshes it anyway.
+  if (sessionFg.get(sessionId)?.agent === null) sessionFg.delete(sessionId);
   // A different CLI is now running here, so whatever chat the last one held is
   // not open in this terminal any more.
   const prev = conversations.get(sessionId);

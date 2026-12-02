@@ -22,7 +22,7 @@ import { clearNotification } from "./notificationManager.js";
 import { touchWorking, touchOutput, startReaper, getStatuses, getStatus, getConversation, setSessionAgent, getSessionAgent, clearSessionAgent, clearStatus, forgetSession, onAgentChange, restoreConversation, setConversationPersister, onAutoNameRequest, onProcessChange, confirmShellClear, isPendingShellClear, applyEvent, scheduleDoneCommit } from "./statusManager.js";
 import { agentIdFromTitle } from "./agentCatalog.js";
 import { fgProbeSupported, probeForegrounds } from "./fgProbe.js";
-import { setSessionFg } from "./statusManager.js";
+import { setSessionFg, onShellPrompt } from "./statusManager.js";
 import { resumeCommand } from "./agentHistory.js";
 import { engineFromAgent } from "./conversationModes.js";
 import { sendTerminalInput, CLEAR_LINE } from "./sessionMode.js";
@@ -42,6 +42,8 @@ const PKG_VERSION = typeof __CLI_VERSION__ !== "undefined"
 
 // OSC 0/2 title scan on daemon output — many agent CLIs announce themselves in the
 // title before any hook fires. Tail buffer joins sequences split across chunks.
+// OSC 7 (cwd report): 9Remote's shells emit it from their prompt, and only there.
+const OSC_CWD_MARK = "\x1b]7;";
 const OSC_TITLE_RE = /\x1b\](?:0|2);([^\x07\x1b]*)(?:\x07|\x1b\\)/g;
 const TITLE_TAIL_MAX = 256;
 // How long after a shell reading to look again before believing the TUI exited.
@@ -402,7 +404,16 @@ export function setupTerminalSocket(io, apiKey) {
       }
       // Title-based agent detection (works for replay too — same session, same CLI).
       // Scan the FULL chunk before slicing — a slice boundary could cut an OSC sequence.
-      if (enc === "b64") scanTitleForAgent(sessionId, raw.toString("utf8"));
+      if (enc === "b64") {
+        const text = raw.toString("utf8");
+        scanTitleForAgent(sessionId, text);
+        // No /proc to read (Windows): the shell's prompt coming back means the agent quit.
+        if (!fgProbeSupported && text.includes(OSC_CWD_MARK)) {
+          const cleared = onShellPrompt(sessionId);
+          if (cleared === "idle") broadcast(io, "statusChange", { sessionId, state: "idle", tool: null, conversationId: null });
+          if (cleared) broadcast(io, "statusState", getStatuses());
+        }
+      }
       // Fragment at the source: one event per OUTPUT_SLICE_BYTES so every chunk fits one
       // SCTP message on the RTC control DC. Each slice is a complete event — clients
       // append in order, so no reassembly is needed for live/replay output.

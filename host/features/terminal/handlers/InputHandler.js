@@ -1,6 +1,8 @@
 import * as daemonClient from "../ptyDaemonClient.js";
 import { UPLOAD_DIR, saveSessionMetadata } from "../ptyHelper.js";
-import { getConversation, setSessionAgent, setConversationId, setLastPrompt } from "../statusManager.js";
+import { getConversation, setSessionAgent, setConversationId, setLastPrompt, markMux } from "../statusManager.js";
+import { fgProbeSupported } from "../fgProbe.js";
+import { MUX_LAUNCHERS } from "../constants.js";
 import { agentIdFromLaunchLine, parseResumeLine } from "../agentCatalog.js";
 import { resumeCommand } from "../agentHistory.js";
 import { engineFromAgent } from "../conversationModes.js";
@@ -31,6 +33,9 @@ function evalLaunchLine(sessionId, line) {
   }
   const agentId = agentIdFromLaunchLine(line);
   if (agentId) return setSessionAgent(sessionId, agentId);
+  // Where /proc can't say (Windows), a multiplexer is known from the line that started it.
+  const mux = !fgProbeSupported && MUX_LAUNCHERS[line.trim().split(/\s+/)[0]?.toLowerCase().replace(/\.exe$/, "")];
+  if (mux) return markMux(sessionId, mux);
   // Not a launch line: with a TUI agent running this is the user's prompt, the
   // only prompt signal that exists without a hook. setLastPrompt drops it when
   // no agent is running and when the text isn't clean.

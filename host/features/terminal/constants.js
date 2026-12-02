@@ -76,6 +76,10 @@ export const FG_PROBE = {
   TMUX_TIMEOUT_MS: 1500
 };
 
+// Launch words that start a terminal multiplexer, by the badge they get (Windows only;
+// Linux reads the real foreground instead).
+export const MUX_LAUNCHERS = { psmux: "psmux", pmux: "psmux", tmux: "psmux" };
+
 // PTY bounds: narrow cols irreversibly reflows scrollback.
 export const RESIZE_MIN_COLS = 20;
 export const RESIZE_MIN_ROWS = 4;
