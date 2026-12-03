@@ -33,6 +33,11 @@ export const MAX_LIVE_PANES = 12;
 // Touch long-press → drag-to-reorder on a session row: hold this long without
 // moving to arm, and cancel the hold past this much movement (it's a scroll).
 export const DRAG_HOLD_MS = 250;
+// Character kept before the caret in the terminal's input field on Android. SwiftKey
+// ignores autocapitalize="off" and shifts whenever the text before the caret is empty;
+// it skips zero-width and no-break spaces too (tested on a phone), but not a control
+// character. Ctrl+A can't come from a soft keyboard, and Gboard/Samsung are unaffected.
+export const CAPS_SENTINEL = "\u0001";
 // How many recently shown sessions the quick switcher keeps.
 export const RECENT_SESSIONS_MAX = 12;
 // Corner badge on a session icon while it runs inside a terminal multiplexer.

@@ -9,7 +9,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { ImageAddon } from "@xterm/addon-image";
 import { THEMES, resolveTerminalTheme } from "@/features/terminal/constants/themes";
 import { termLog } from "@/shared/utils/termLog";
-import { TERMINAL_OPTIONS, RENDERER, ADDONS, isUserTyping, isTerminalReport, MIN_COLS, MIN_ROWS, SETTLE_DEBOUNCE_MS, ORIENTATION_SETTLE_MS, RECOVER_DEBOUNCE_MS, PEEK_TIMEOUT_MS, QUIET_PROBE_AFTER_MS, QUIET_PROBE_POLL_MS, HISTORY_FETCH, applyTerminalBackground, effectiveFontSize } from "@/features/terminal/constants/terminalConfig";
+import { TERMINAL_OPTIONS, RENDERER, ADDONS, isUserTyping, isTerminalReport, MIN_COLS, MIN_ROWS, SETTLE_DEBOUNCE_MS, ORIENTATION_SETTLE_MS, RECOVER_DEBOUNCE_MS, PEEK_TIMEOUT_MS, QUIET_PROBE_AFTER_MS, QUIET_PROBE_POLL_MS, HISTORY_FETCH, applyTerminalBackground, effectiveFontSize, CAPS_SENTINEL } from "@/features/terminal/constants/terminalConfig";
 import { resetReconnectState, recoveryBusy } from "@/features/terminal/lib/reconnectState";
 import { createWriteBatcher } from "@/features/terminal/lib/termWriteBatcher";
 import { createGapFetch } from "@/features/terminal/lib/gapFetch";
@@ -142,6 +142,28 @@ function setupMacImeFix(term, container) {
       container.removeEventListener("compositionend", onCompositionEnd, { capture: true });
     }
   };
+}
+
+const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+
+// SwiftKey capitalizes the first letter typed into the terminal whatever autocapitalize
+// says: it re-reads the text before the caret on every change and shifts when it is
+// empty. A sentinel there keeps it lowercase. xterm empties the field on Enter, Ctrl+C
+// and blur, so it is put back whenever the field is empty again.
+function setupAndroidCapsFix(term) {
+  const textarea = term?.textarea;
+  const compHelper = term?._core?._compositionHelper;
+  if (!isAndroid() || !textarea) return () => {};
+  const ensure = () => {
+    if (textarea.value !== "" || compHelper?._isComposing) return;
+    textarea.value = CAPS_SENTINEL;
+    textarea.setSelectionRange(CAPS_SENTINEL.length, CAPS_SENTINEL.length);
+  };
+  const later = () => setTimeout(ensure, 0);
+  const events = ["focus", "keydown", "keyup", "input", "compositionend"];
+  events.forEach((ev) => textarea.addEventListener(ev, later));
+  if (document.activeElement === textarea) ensure();
+  return () => events.forEach((ev) => textarea.removeEventListener(ev, later));
 }
 
 // Synthesize mouseup when buttons === 0 to fix lost pointerup on macOS WKWebView
@@ -362,6 +384,7 @@ export function useXTerm({ bus: propBus, sessionId, theme, terminalTheme, isVisi
 
     term.open(containerRef.current);
     const cleanupImeFix = setupMacImeFix(term, containerRef.current);
+    const cleanupCapsFix = setupAndroidCapsFix(term);
     const cleanupMouseFix = setupMacMouseFix(term, containerRef.current);
 
     // Coalesce high-frequency output bursts into one write per animation frame
@@ -674,6 +697,7 @@ export function useXTerm({ bus: propBus, sessionId, theme, terminalTheme, isVisi
       if (webglAddonRef.current) webglAddonRef.current.dispose();
       if (writeBatcherRef.current) writeBatcherRef.current.dispose();
       cleanupImeFix();
+      cleanupCapsFix();
       cleanupMouseFix();
       fitAddon.dispose();
       term.dispose();
@@ -712,7 +736,10 @@ export function useXTerm({ bus: propBus, sessionId, theme, terminalTheme, isVisi
     }
 
     if (isFocused) {
-      inputHandlerRef.current = termRef.current.onData((data) => {
+      inputHandlerRef.current = termRef.current.onData((raw) => {
+        // The Android caps sentinel can lead a chunk when a keyboard resends the whole
+        // field. A lone one is a real Ctrl+A (hardware key or the key bar) and goes through.
+        const data = raw.length > 1 && raw.startsWith(CAPS_SENTINEL) ? raw.slice(CAPS_SENTINEL.length) : raw;
         // Drop automated terminal reports (DA1/DA2/CPR) triggered by replaying historical output
         if ((joiningRef.current || historyFetchingRef.current) && isTerminalReport(data)) return;
         if (hostBusy()) return; // host is updating — nothing can answer this keystroke
