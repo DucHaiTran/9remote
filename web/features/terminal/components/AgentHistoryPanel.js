@@ -11,6 +11,7 @@ import { AGENT_HISTORY_MAX_HEIGHT } from "../constants/terminalConfig";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import AgentHistoryModal from "@/shared/components/ui/AgentHistoryModal";
+import SessionIdLine from "@/shared/components/ui/SessionIdLine";
 import { formatMegabytes } from "@/shared/utils/formatters";
 
 const SIDEBAR_HISTORY_LIMIT = 40;
@@ -187,6 +188,7 @@ export default function AgentHistoryPanel({
                       <span className={`truncate ${asList ? "text-sm" : "text-[11px]"}`} data-tip={title}>
                         {title}
                       </span>
+                      <SessionIdLine id={row.sessionId} />
                       {/* Worktree rows whisper their branch on a sub-line; main-checkout rows stay bare */}
                       {row.branch && row.branch !== "main" && row.branch !== "master" && (
                         <span className="flex items-center gap-0.5 min-w-0 text-[10px] leading-tight">

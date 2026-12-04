@@ -7,6 +7,7 @@ import { useLiveSessionIds } from "@/shared/transport/hostConn";
 import { OPEN_SESSION_EVENT } from "@/features/terminal/constants/terminalConfig";
 import { agentIconUrl, AGENT_ICON_CLS } from "@/features/terminal/constants/agentCli";
 import { ModalShell } from "./ModalShell";
+import SessionIdLine from "@/shared/components/ui/SessionIdLine";
 import { formatMegabytes } from "@/shared/utils/formatters";
 
 function relativeAge(ms) {
@@ -140,8 +141,11 @@ export const SessionsModal = memo(function SessionsModal({
                 />
                 {/* Already running reads as the brighter row, same as the sidebar's
                     history — no badge, no colour, the contrast says it. */}
-                <span className={`flex-1 min-w-0 truncate text-xs ${isOpen ? "text-text font-medium" : "text-text-muted"}`}>
-                  {row.title || "Untitled conversation"}
+                <span className="flex-1 min-w-0 flex flex-col">
+                  <span className={`truncate text-xs ${isOpen ? "text-text font-medium" : "text-text-muted"}`}>
+                    {row.title || "Untitled conversation"}
+                  </span>
+                  <SessionIdLine id={row.sessionId} />
                 </span>
                 {row.updatedAt ? (
                   <span className="shrink-0 text-[10px] font-mono text-text-subtle tabular-nums">

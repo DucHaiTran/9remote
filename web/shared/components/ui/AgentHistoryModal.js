@@ -8,6 +8,7 @@ import { useI18n } from "@/shared/i18n";
 import { agentIconUrl, AGENT_ICON_CLS } from "@/features/terminal/constants/agentCli";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import ConfirmDialog from "./ConfirmDialog";
+import SessionIdLine from "./SessionIdLine";
 import { formatMegabytes } from "@/shared/utils/formatters";
 
 function relativeAge(ms, t) {
@@ -290,6 +291,7 @@ export default function AgentHistoryModal({
                         </span>
                       )}
                     </div>
+                    <SessionIdLine id={row.sessionId} />
                     {row.snippet && (
                       <div className="mt-0.5 text-[11px] leading-snug text-text-subtle line-clamp-2">
                         {highlightQuery(row.snippet, activeQuery)}
