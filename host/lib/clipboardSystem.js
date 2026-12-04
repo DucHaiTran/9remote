@@ -2,6 +2,7 @@
 // can read it on Ctrl+V — mirrors pasting directly on the host machine.
 // Also the text clipboard read/write behind lib/clipboardWatcher.js and 2-way sync.
 import { spawn } from "child_process";
+import { findLinuxDisplayEnv } from "./x11Display.js";
 import { CLIPBOARD } from "./constants.js";
 import { getWinClipboardSequence, hasWinClipboardApi, readWinClipboardText } from "./clipboardWin.js";
 
@@ -13,18 +14,25 @@ function armTimeout(p, cmd, timeoutMs, reject) {
   }, timeoutMs);
 }
 
+const toolEnv = () => {
+  const extra = findLinuxDisplayEnv();
+  return extra ? { ...process.env, ...extra } : process.env;
+};
+
 function run(cmd, args, input, timeoutMs = CLIPBOARD.writeTimeoutMs) {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
+    const p = spawn(cmd, args, { stdio: ["pipe", "ignore", "pipe"], windowsHide: true, env: toolEnv() });
     const timer = armTimeout(p, cmd, timeoutMs, reject);
     let err = "";
     if (p.stderr) p.stderr.on("data", (d) => { err += d.toString(); });
     p.on("error", (e) => { clearTimeout(timer); reject(e); });
-    p.on("close", (code) => {
+    // "exit", not "close": xclip forks a child that keeps owning the selection and holds
+    // the inherited stderr open, so "close" never came and every write timed out.
+    p.on("exit", (code) => {
       clearTimeout(timer);
       code === 0 ? resolve() : reject(new Error(err.trim() || `${cmd} exited ${code}`));
     });
-    // A tool exiting before consuming stdin EPIPEs the write — close already rejects.
+    // A tool exiting before consuming stdin EPIPEs the write — exit already rejects.
     p.stdin.on("error", () => {});
     if (input != null) p.stdin.write(input);
     p.stdin.end();
@@ -34,7 +42,7 @@ function run(cmd, args, input, timeoutMs = CLIPBOARD.writeTimeoutMs) {
 // Capture stdout of a command as a string (for reading clipboard text)
 function runText(cmd, args, timeoutMs = CLIPBOARD.readTimeoutMs) {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, env: toolEnv() });
     const timer = armTimeout(p, cmd, timeoutMs, reject);
     let out = "";
     let err = "";
@@ -83,7 +91,7 @@ export async function setClipboardFromFile(filePath, type) {
 function linuxReaders() {
   const readers = [];
   if (process.env.WAYLAND_DISPLAY) readers.push(["wl-paste", ["--no-newline"]]);
-  if (process.env.DISPLAY) readers.push(["xclip", ["-selection", "clipboard", "-o"]], ["xsel", ["--clipboard", "--output"]]);
+  if (process.env.DISPLAY || findLinuxDisplayEnv()) readers.push(["xclip", ["-selection", "clipboard", "-o"]], ["xsel", ["--clipboard", "--output"]]);
   return readers;
 }
 

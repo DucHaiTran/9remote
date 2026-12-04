@@ -22,6 +22,7 @@ import { connForSession } from "@/shared/transport/hostConn";
 import { useFleetStore } from "@/shared/stores/fleetStore";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useConnectionStore } from "@/shared/stores/connectionStore";
+import { attachImagePaste } from "@/features/terminal/lib/imagePaste";
 
 // Detect macOS WebKit (Safari / Tauri WKWebView) where xterm IME drop occurs
 const isMacWebKit = () => {
@@ -757,6 +758,14 @@ export function useXTerm({ bus: propBus, sessionId, theme, terminalTheme, isVisi
       });
     }
   }, [isFocused, bus, sessionId, onInput, hostBusy]);
+
+  // Images pasted into the terminal (Ctrl/Cmd+V, Alt+V) go to the host's clipboard for the CLI.
+  const pasteBusRef = useRef(bus);
+  pasteBusRef.current = bus;
+  useEffect(() => {
+    if (!sessionId) return;
+    return attachImagePaste(containerRef.current, () => pasteBusRef.current, sessionId);
+  }, [sessionId, containerRef]);
 
   // Forward mouse-report sequences on hover when unfocused for alt-screen scrolling
   useEffect(() => {
