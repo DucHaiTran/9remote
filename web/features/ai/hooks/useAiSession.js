@@ -1839,6 +1839,22 @@ export function useAiSession({
   // yet (keep asking — the CLI publishes that a turn later), a list of turns (stop), and
   // a host that did not answer (retry). A plain null would collapse the middle two into
   // "unsupported", which is how the control went missing for good on a fresh chat.
+  /**
+   * Branch this chat into a new conversation ending with the prompt `index` (counted from
+   * the end, as rewind does) and its reply. Resolves { ok, conversationId, cwd } or
+   * { ok:false, error }; opening it is the caller's.
+   */
+  const forkAt = useCallback(async (index) => {
+    const b = busRef.current;
+    if (!b) return { ok: false, error: "Not connected to this chat's host." };
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => { if (settled) return; settled = true; clearTimeout(timer); resolve(v || { ok: false, error: "This host can't fork chats yet — update it." }); };
+      const timer = setTimeout(() => done(null), HISTORY_TIMEOUT_MS);
+      b.emit("ai:fork", { sessionId, index }, done);
+    });
+  }, [sessionId]);
+
   const listRewindPoints = useCallback(async () => {
     const b = busRef.current; // no store fallback — null (foreign bus not up) must wait, not hit the main machine
     if (!b) return null;
@@ -1983,6 +1999,7 @@ export function useAiSession({
     rewindToMessage,
     previewRewind,
     listRewindPoints,
+    forkAt,
     escalateMode,
     dismissBlocked
   };

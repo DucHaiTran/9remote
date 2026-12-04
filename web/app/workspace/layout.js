@@ -532,6 +532,16 @@ export default function WorkspaceLayout({ children }) {
           () => useTerminalStore.getState().invalidateAgentHistory()));
       });
   }, [allSessions, allWorkspaces, activeSessionId, activeWorkspaceId, nav]);
+  // A chat fork (or any caller) opens a conversation as a new chat tab on its own host.
+  const resumeOnHostRef = useRef(resumeAgentSessionOnHost);
+  resumeOnHostRef.current = resumeAgentSessionOnHost;
+  useEffect(() => {
+    useTerminalStore.getState().setOpenConversation((row, hostKey) => {
+      if (hostKey) return resumeOnHostRef.current(row, hostKey);
+      navRef.current.handleResumeAgentSession(row);
+    });
+    return () => useTerminalStore.getState().setOpenConversation(null);
+  }, []);
 
   // "New terminal here" from the file tree / worktree list — cwd is the clicked folder.
   const createTerminalAt = useCallback((folderPath) => {

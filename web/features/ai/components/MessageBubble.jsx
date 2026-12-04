@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
-import { Pencil, Paperclip, Image as ImageIcon, Copy, Check, X, Loader2 } from "@/shared/components/ui/Icon";
+import { Pencil, Paperclip, Image as ImageIcon, Copy, Check, X, Loader2, GitFork } from "@/shared/components/ui/Icon";
 import { vibrate } from "@/shared/utils/vibration";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
@@ -18,9 +18,11 @@ export const MessageBubble = memo(function MessageBubble({
   onCutLocal,
   rewindIndex = null,
   canRewind = false,
+  onFork = null,
   fileBus = null
 }) {
   const [copiedMsg, setCopiedMsg] = useState(false);
+  const [forking, setForking] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const [confirm, setConfirm] = useState(null); // { files, error } from the host preview
@@ -252,6 +254,23 @@ export const MessageBubble = memo(function MessageBubble({
                 {busy && phase === "preview" ? <Loader2 size={11} className="animate-spin" /> : <Pencil size={11} />}
               </button>
             )}
+            {/* A new chat holding everything up to this prompt's reply; this one stays as it is. */}
+            {canRewind && onFork && rewindIndex != null && (
+              <button
+                type="button"
+                disabled={forking}
+                onClick={async () => {
+                  vibrate();
+                  setForking(true);
+                  await onFork(rewindIndex);
+                  setForking(false);
+                }}
+                className="px-1.5 py-0.5 rounded text-[11px] text-text-muted hover:text-text hover:bg-surface-2 flex items-center gap-1 transition-colors disabled:opacity-40"
+                title="Fork into a new chat from here"
+              >
+                {forking ? <Loader2 size={11} className="animate-spin" /> : <GitFork size={11} />}
+              </button>
+            )}
           </div>
         </div>
 
@@ -280,6 +299,7 @@ export const MessageBubble = memo(function MessageBubble({
       prev.message.diffs === next.message.diffs &&
       prev.canRewind === next.canRewind &&
       prev.rewindIndex === next.rewindIndex &&
+      prev.onFork === next.onFork &&
       prev.onResolvePermission === next.onResolvePermission
     );
   }

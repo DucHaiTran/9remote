@@ -18,6 +18,7 @@
 // in agent/test/spike-controlRewind.mjs: the cut takes, the id survives, the transcript
 // stays ONE file, and it works from a process started with `--resume`.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -82,4 +83,61 @@ export function listRewindPoints(cliSessionId) {
     });
   }
   return points;
+}
+
+/**
+ * Fork a conversation into a new session, the way `claude --fork-session` would but
+ * without spending a turn. The branch is the record chain (parentUuid, or
+ * logicalParentUuid across a compaction) walked back from its leaf: the transcript's
+ * leaf pointer, or — with `beforeMessageId`, a typed turn's uuid — the record just before
+ * that turn. Every record on it (prompts, replies, tool results) and the metadata lines
+ * above the cut are copied, in file order, into a new transcript beside the original
+ * under a new session id. The original is never touched. Returns the new id, or null.
+ */
+export function forkConversation(cliSessionId, beforeMessageId = null) {
+  const file = findTranscript(cliSessionId);
+  if (!file) return null;
+  if (beforeMessageId !== null && !CLAUDE_SESSION_ID_RE.test(String(beforeMessageId))) return null;
+  const { lines } = liveTranscript(file);
+  const records = lines.map((line) => { try { return JSON.parse(line); } catch { return null; } });
+  const byUuid = new Map();
+  let pointer = null;
+  let lastUuid = null;
+  records.forEach((r) => {
+    if (!r) return;
+    if (r.type === "last-prompt" && r.leafUuid) pointer = r.leafUuid;
+    if (r.uuid) { byUuid.set(r.uuid, r); lastUuid = r.uuid; }
+  });
+  const parentOf = (r) => r.parentUuid || r.logicalParentUuid || null;
+  let leaf = byUuid.has(pointer) ? pointer : lastUuid;
+  let cutAt = records.length;
+  if (beforeMessageId) {
+    const target = byUuid.get(beforeMessageId);
+    if (!target) return null;
+    leaf = parentOf(target);
+    cutAt = records.indexOf(target);
+  }
+  if (!leaf) return null;
+  const branch = new Set();
+  for (let cur = leaf; cur && byUuid.has(cur) && !branch.has(cur); cur = parentOf(byUuid.get(cur))) branch.add(cur);
+
+  const newId = crypto.randomUUID();
+  const out = [];
+  let lastPrompt = null;
+  for (let i = 0; i < cutAt; i++) {
+    const r = records[i];
+    // Off the chain but still part of it: sub-agent records (their own chain), and the
+    // results of tool calls made in parallel — siblings under one parent, only one of
+    // which the chain continues through.
+    const toolResult = Array.isArray(r?.message?.content) && r.message.content.some((c) => c?.type === "tool_result");
+    if (!r || (r.uuid && !branch.has(r.uuid) && !r.isSidechain && !(toolResult && branch.has(r.parentUuid)))) continue;
+    if (r.type === "last-prompt") lastPrompt = r;
+    if (r.sessionId) r.sessionId = newId;
+    out.push(JSON.stringify(r));
+  }
+  if (!out.length) return null;
+  // The new transcript's leaf pointer names the end of the copied branch.
+  if (lastPrompt) out.push(JSON.stringify({ ...lastPrompt, leafUuid: leaf, sessionId: newId }));
+  fs.writeFileSync(path.join(path.dirname(file), `${newId}.jsonl`), `${out.join("\n")}\n`, { mode: 0o600 });
+  return newId;
 }

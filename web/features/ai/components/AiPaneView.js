@@ -4,6 +4,7 @@ import { memo, useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { useAiSession } from "../hooks/useAiSession";
 import { useAiStore } from "@/shared/stores/aiStore";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
+import { useFleetStore } from "@/shared/stores/fleetStore";
 import { useTheme } from "@/shared/theme/ThemeProvider";
 import { useI18n } from "@/shared/i18n";
 import { RefreshCw, Folder, History, ListChecks, Sparkles } from "@/shared/components/ui/Icon";
@@ -79,7 +80,7 @@ export const AiPaneView = memo(function AiPaneView({
   // New chat replaces (closes) the current one — one stray tap must not do that.
   const requestNewChat = useCallback(() => setConfirmNewChat(true), []);
 
-  const { sendPrompt, removeQueueItem, clearQueue, resolvePermission, stop, stopTask, runShell, rewindToMessage, previewRewind, listRewindPoints, escalateMode, dismissBlocked, hasOlder, loadOlder, reload, hydrating, synced, hydrateFailed } = useAiSession({
+  const { sendPrompt, removeQueueItem, clearQueue, resolvePermission, stop, stopTask, runShell, rewindToMessage, previewRewind, listRewindPoints, forkAt, escalateMode, dismissBlocked, hasOlder, loadOlder, reload, hydrating, synced, hydrateFailed } = useAiSession({
     sessionId,
     engine,
     workspacePath,
@@ -187,6 +188,23 @@ export const AiPaneView = memo(function AiPaneView({
     if (!row?.sessionId) return;
     emitOptions({ resume: row.sessionId });
   }, [emitOptions]);
+
+  // Fork: the host copies the conversation up to this prompt's reply into a new one, which
+  // opens in a new chat tab on the same host — the original chat is left as it is.
+  const handleFork = useCallback(async (index) => {
+    const res = await forkAt(index);
+    if (!res?.ok) {
+      useAiStore.getState().addNotice(sessionId, { level: "error", content: res?.error || "Couldn't fork this chat." });
+      return false;
+    }
+    const st = useFleetStore.getState();
+    const host = Object.values(st.hosts).find((h) => (h.sessions || []).some((x) => x.id === sessionId));
+    useTerminalStore.getState().openConversation?.(
+      { resume: "fork", mode: "ui", agent: engine, sessionId: res.conversationId, cwd: res.cwd || workspacePath || null },
+      host && host.key !== st.currentKey ? host.key : null
+    );
+    return true;
+  }, [forkAt, sessionId, engine, workspacePath]);
 
   // The empty state's history rows resume in place; its "all conversations" link
   // (no row) opens the full picker instead.
@@ -382,6 +400,7 @@ export const AiPaneView = memo(function AiPaneView({
         onRewind={rewindToMessage}
         onPreviewRewind={previewRewind}
         onListRewindPoints={listRewindPoints}
+        onFork={engine === "claude" ? handleFork : null}
         onCutLocal={handleCutLocal}
         hasOlder={hasOlder}
         onLoadOlder={loadOlder}

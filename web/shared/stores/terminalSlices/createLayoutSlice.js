@@ -62,6 +62,9 @@ export const createLayoutSlice = (set, get) => ({
   // Set by the workspace layout: opens a session on any host (not persisted).
   jumpToSession: null,
   setJumpToSession: (fn) => set({ jumpToSession: fn }),
+  // Set by the workspace layout: opens a conversation as a new chat tab (row, hostKey|null).
+  openConversation: null,
+  setOpenConversation: (fn) => set({ openConversation: fn }),
   touchRecentSession: (id) => set((state) => {
     if (!id || state.recentSessionIds[0] === id) return state;
     return { recentSessionIds: [id, ...state.recentSessionIds.filter((x) => x !== id)].slice(0, RECENT_SESSIONS_MAX) };

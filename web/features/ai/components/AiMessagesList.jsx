@@ -343,6 +343,7 @@ export const AiMessagesList = memo(function AiMessagesList({
   onPreviewRewind,
   onCutLocal,
   onListRewindPoints,
+  onFork = null,
   onOpenResume,
   hydrating = false,
   synced = true,
@@ -713,6 +714,7 @@ export const AiMessagesList = memo(function AiMessagesList({
                     onCutLocal={onCutLocal}
                     rewindIndex={rewindIndex.get(first.id)}
                     canRewind={canRewind}
+                    onFork={onFork}
                     fileBus={fileBus}
                   />
                   <AiTurn

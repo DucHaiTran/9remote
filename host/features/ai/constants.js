@@ -27,6 +27,7 @@ export const AI_SOCKET_EVENTS = {
   DESTROY: "ai:destroy",
   LIST: "ai:list",
   REWIND: "ai:rewind",
+  FORK: "ai:fork",
   SINCE: "aiSince",
   FILES: "ai:files",
   DOCTOR: "ai:doctor",

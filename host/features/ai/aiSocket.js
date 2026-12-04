@@ -636,6 +636,23 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
     }
   });
 
+  // Branch a Claude chat into a new conversation that ends with one turn: `index` names a
+  // user prompt counted from the end (as rewind does), and the copy keeps it and its reply,
+  // cutting before the next prompt. The client opens it in a new chat tab; the original
+  // is left as it is.
+  socket.on(AI_SOCKET_EVENTS.FORK, ({ sessionId, index } = {}, cb) => {
+    const session = manager.getSession(sessionId);
+    if (!session) return cb?.({ ok: false, error: "No such chat." });
+    if ((session.engine || "claude") !== AI_ENGINES.CLAUDE) return cb?.({ ok: false, error: "Forking is available for Claude chats." });
+    const i = Number(index);
+    if (!Number.isInteger(i) || i < 0) return cb?.({ ok: false, error: "No such turn." });
+    const before = i === 0 ? null : resolveRewindTarget(claudeRewind.listRewindPoints(session.cliSessionId), i - 1);
+    if (i > 0 && !before) return cb?.({ ok: false, error: "No such turn." });
+    const conversationId = claudeRewind.forkConversation(session.cliSessionId, before);
+    if (!conversationId) return cb?.({ ok: false, error: "This chat can't be forked yet — send a message first." });
+    cb?.({ ok: true, conversationId, cwd: session.cwd || null });
+  });
+
   socket.on(AI_SOCKET_EVENTS.REWIND, async ({ sessionId, action = "list", messageId, index, files = true }, cb) => {
     try {
       const session = manager.getSession(sessionId);
