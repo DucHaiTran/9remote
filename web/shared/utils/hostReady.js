@@ -2,12 +2,18 @@
 // WKWebView left there stays black until the app is relaunched. The update gate holds
 // :2208 but answers /api/health with 503 — only the real host passes this.
 
+import { AGENT_PORT } from "@/shared/constants/API";
+
 const HEALTH_POLL_MS = 1500;
 // A host that never comes back must not leave a reload button spinning forever.
 const HEALTH_WAIT_MS = 90_000;
 
 /** True once the real host answers — the update gate deliberately never does. */
 export async function hostReady(timeoutMs = HEALTH_WAIT_MS) {
+  // Only a page the host itself serves has a host behind its own /api/health. A dev
+  // server (WL) or Cloudflare Pages answers 404 forever — reload straight away there.
+  const servedByHost = typeof window !== "undefined" && (window.location.port === String(AGENT_PORT) || !!window.__TAURI__);
+  if (!servedByHost) return true;
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {

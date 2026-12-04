@@ -22,6 +22,7 @@ import { clearNotification } from "./notificationManager.js";
 import { touchWorking, touchOutput, startReaper, getStatuses, getStatus, getConversation, setSessionAgent, getSessionAgent, clearSessionAgent, clearStatus, forgetSession, onAgentChange, restoreConversation, setConversationPersister, onAutoNameRequest, onProcessChange, confirmShellClear, isPendingShellClear, applyEvent, scheduleDoneCommit } from "./statusManager.js";
 import { agentIdFromTitle } from "./agentCatalog.js";
 import { fgProbeSupported, probeForegrounds } from "./fgProbe.js";
+import { forgetSessionCommands } from "./commandLog.js";
 import { setSessionFg, onShellPrompt } from "./statusManager.js";
 import { resumeCommand } from "./agentHistory.js";
 import { engineFromAgent } from "./conversationModes.js";
@@ -469,6 +470,7 @@ export function setupTerminalSocket(io, apiKey) {
       sessions.delete(sessionId);
       clearSeqSession(sessionId); // drop seq counter + gap ring
       forgetSession(sessionId);
+      forgetSessionCommands(sessionId);
       titleTails.delete(sessionId);
       const timer = autoNameTimers.get(sessionId);
       if (timer) { clearTimeout(timer); autoNameTimers.delete(sessionId); }

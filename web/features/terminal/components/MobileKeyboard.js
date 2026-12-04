@@ -17,8 +17,17 @@ import {
   TERMINAL_GRID_ROWS,
   GRID_HOLD_MS,
   GRID_REPEAT_DELAY_MS,
-  GRID_REPEAT_MS
+  GRID_REPEAT_MS,
+  GRID_DRAG_START_PX,
+  GRID_SNAP_RATIO,
+  GRID_EDGE_RESIST,
+  GRID_SETTLE_MS,
+  QUICK_KEY_SLOTS
 } from "@/features/terminal/constants/terminalConfig";
+import { useQuickKeys, visibleQuickKeys, newQuickKeyId } from "@/features/terminal/lib/quickKeys";
+import { useFleetStore } from "@/shared/stores/fleetStore";
+import QuickKeyEditor from "./QuickKeyEditor";
+import SessionCommandsSheet from "./SessionCommandsSheet";
 import { vibrate } from "@/shared/utils/vibration";
 import Icon, { Paperclip, Settings, MoreHorizontal, X, CornerDownLeft, Mic, MicOff, History } from "@/shared/components/ui/Icon";
 import CommandHistoryModal from "@/shared/components/ui/CommandHistoryModal";
@@ -42,6 +51,9 @@ import { isMac } from "@/features/terminal/constants/shortcuts";
 
 // A PTY write answers in well under a second; past this it fell into a dead carrier.
 const INPUT_ACK_TIMEOUT_MS = 4000;
+
+// The phone grid's last page, kept outside React so a remount comes back to it.
+let lastGridPage = 0;
 
 const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, platform, onInput, onSwitchSession, onSwitchToIndex, onInputFocusChange, statusStrip = null, isDesktop = false }) => {
   const { t, locale } = useI18n();
@@ -175,6 +187,32 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
 
 
   const [ctrlPressed, setCtrlPressed] = useState(false);
+  // Phone key grid: page 0 = fixed keys, page 1 = history + custom command keys.
+  // Remembered across remounts (opening a sheet can rebuild this component).
+  const [gridPage, setGridPageState] = useState(() => lastGridPage);
+  const setGridPage = useCallback((next) => setGridPageState((p) => {
+    const v = typeof next === "function" ? next(p) : next;
+    lastGridPage = v;
+    return v;
+  }), []);
+  const [keyEditor, setKeyEditor] = useState(null); // { initial } while assigning a key
+  const [showCommands, setShowCommands] = useState(false);
+  const swipeRef = useRef(null); // { x, y, swiping, dragging, width }
+  // Finger offset of the page strip while dragging (px); the ref feeds the release.
+  const [gridDrag, setGridDragState] = useState(0);
+  const gridDragRef = useRef(0);
+  const setGridDrag = useCallback((v) => { gridDragRef.current = v; setGridDragState(v); }, []);
+  // The folder this terminal lives in, for workspace-scoped keys.
+  const workspacePath = useFleetStore((st) => {
+    for (const h of Object.values(st.hosts)) {
+      const sess = (h.sessions || []).find((x) => x.id === sessionId);
+      if (sess) return sess.workspacePath || (h.workspaces || []).find((w) => w.id === sess.workspaceId)?.path || null;
+    }
+    return null;
+  });
+  // Custom keys load when page 2 is first shown (and on every return to it).
+  const quick = useQuickKeys(bus, !isDesktop && !hasPhysicalKeyboard);
+  const quickKeys = visibleQuickKeys(quick.keys, { platform: quick.platform, workspacePath }).slice(0, QUICK_KEY_SLOTS);
   const [metaPressed, setMetaPressed] = useState(false);
   const [altPressed, setAltPressed] = useState(false);
   const [shiftPressed, setShiftPressed] = useState(false);
@@ -444,6 +482,16 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
     );
   };
 
+  const isGridSwiping = () => !!swipeRef.current?.swiping;
+  // A custom key or history pick: typed onto the shell's line, Enter after when asked.
+  const runQuickCommand = (command, enter) => {
+    if (!bus || !sessionId || !command) return;
+    vibrate();
+    onInput?.(sessionId);
+    bus.emit("input", { sessionId, data: command.replace(/\r?\n/g, "\r") });
+    if (enter) setTimeout(() => bus.emit("input", { sessionId, data: "\r" }), INPUT_ENTER_DELAY);
+  };
+
   // The strip stays until the OS keyboard actually takes the space — visualViewport
   // shrink is the real signal, unlike focus which can exist without any keyboard
   const stripVisible = !!statusStrip && !isExpanded && !kbOpen && !hasPhysicalKeyboard;
@@ -703,30 +751,149 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
         </div>
       </div>
 
-      {/* Phone key grid (Termux-style): fixed 2×7, arrows as an inverted T */}
+      {/* Phone key grid (Termux-style, 2×7). Swipe sideways for page 2: history and
+          custom command keys (long-press one to assign it). The pages sit side by side
+          on a strip that follows the finger, then settles on the nearer page. */}
       {!hasPhysicalKeyboard && !isDesktop && (
-        <div className="grid grid-cols-7 gap-px px-1.5 pb-1.5 safe-area-bottom bg-bg select-none">
-          {TERMINAL_GRID_ROWS.flat().map((cfg) => {
-            const k = { ...TERMINAL_KEY_POOL.find((p) => p.id === cfg.id), ...cfg };
-            const press = () => {
-              if (k.type === "modifier") handleModifierToggle(k.key);
-              else if (k.type === "ctrl") sendKey(k.key, { ctrl: true });
-              else sendKey(k.key);
-            };
-            const hold = k.hold ? () => sendKey(k.hold.key, { ctrl: !!k.hold.ctrl, shift: !!k.hold.shift }) : null;
-            return (
-              <GridKey
-                key={k.id}
-                label={k.icon ? <Icon name={k.icon} size={18} /> : k.label}
-                title={k.hold ? `${k.label} · ${k.hold.label}` : undefined}
-                active={k.type === "modifier" && getModifierActive(k.id)}
-                repeat={!!k.repeat}
-                onPress={press}
-                onHold={hold}
+        <div
+          className="px-1.5 pb-1.5 safe-area-bottom bg-bg select-none"
+          onPointerDown={(e) => {
+            swipeRef.current = { x: e.clientX, y: e.clientY, swiping: false, dragging: false, width: e.currentTarget.clientWidth };
+          }}
+          onPointerMove={(e) => {
+            const sw = swipeRef.current;
+            if (!sw) return;
+            const dx = e.clientX - sw.x;
+            const dy = e.clientY - sw.y;
+            if (!sw.dragging) {
+              if (Math.abs(dx) < GRID_DRAG_START_PX || Math.abs(dx) < Math.abs(dy)) return;
+              // From here the press is a swipe: the key under the finger stays silent.
+              sw.dragging = true;
+              sw.swiping = true;
+            }
+            // Rubber-band past either end.
+            const atEdge = (gridPage === 0 && dx > 0) || (gridPage === 1 && dx < 0);
+            setGridDrag(atEdge ? dx * GRID_EDGE_RESIST : dx);
+          }}
+          onPointerUp={() => {
+            const sw = swipeRef.current;
+            if (sw?.dragging) {
+              const dx = gridDragRef.current;
+              const flip = Math.abs(dx) > sw.width * GRID_SNAP_RATIO;
+              if (flip) {
+                vibrate(10);
+                setGridPage((p) => (dx < 0 ? Math.min(1, p + 1) : Math.max(0, p - 1)));
+              }
+            }
+            // The swipe mark stays until the next press: a touch's click can arrive after
+            // this, and it must not count as a tap on the key the finger started on.
+            if (sw) sw.dragging = false;
+            setGridDrag(0);
+          }}
+          onPointerCancel={() => { if (swipeRef.current) swipeRef.current.dragging = false; setGridDrag(0); }}
+        >
+          <div className="overflow-hidden">
+            <div
+              className="flex"
+              style={{
+                width: "200%",
+                transform: `translateX(calc(${-gridPage * 50}% + ${gridDrag}px))`,
+                transition: swipeRef.current?.dragging ? "none" : `transform ${GRID_SETTLE_MS}ms ease-out`
+              }}
+            >
+              <div className="grid grid-cols-7 gap-px w-1/2 pr-px">
+                {TERMINAL_GRID_ROWS.flat().map((cfg) => {
+              const k = { ...TERMINAL_KEY_POOL.find((p) => p.id === cfg.id), ...cfg };
+              const press = () => {
+                if (k.type === "modifier") handleModifierToggle(k.key);
+                else if (k.type === "ctrl") sendKey(k.key, { ctrl: true });
+                else sendKey(k.key);
+              };
+              const hold = k.hold ? () => sendKey(k.hold.key, { ctrl: !!k.hold.ctrl, shift: !!k.hold.shift }) : null;
+              return (
+                <GridKey
+                  key={k.id}
+                  label={k.icon ? <Icon name={k.icon} size={18} /> : k.label}
+                  title={k.hold ? `${k.label} · ${k.hold.label}` : undefined}
+                  active={k.type === "modifier" && getModifierActive(k.id)}
+                  repeat={!!k.repeat}
+                  isSwiping={isGridSwiping}
+                  onPress={press}
+                  onHold={hold}
+                />
+              );
+            })}
+              </div>
+              <div className="grid grid-cols-7 gap-px w-1/2 pl-px">
+                <>
+                <GridKey
+                  label={<History size={18} />}
+                  title={t("mobileKeyboard.qk_historyTitle")}
+                  isSwiping={isGridSwiping}
+                  onPress={() => { vibrate(); setShowCommands(true); }}
+                />
+                {Array.from({ length: QUICK_KEY_SLOTS }, (_, i) => {
+                  const qk = quickKeys[i];
+                  if (!qk) {
+                    return (
+                      <GridKey
+                        key={`empty${i}`}
+                        label={<span className="text-text-subtle text-lg leading-none">+</span>}
+                        title={t("mobileKeyboard.qk_assignHint")}
+                        isSwiping={isGridSwiping}
+                        onPress={() => setKeyEditor({ initial: null })}
+                        onHold={() => setKeyEditor({ initial: null })}
+                        dim
+                      />
+                    );
+                  }
+                  return (
+                    <GridKey
+                      key={qk.id}
+                      label={<span className="truncate px-0.5 text-[11px]">{qk.label}</span>}
+                      title={qk.command}
+                      isSwiping={isGridSwiping}
+                      onPress={() => runQuickCommand(qk.command, qk.enter !== false)}
+                      onHold={() => setKeyEditor({ initial: qk })}
+                    />
+                  );
+                })}
+                </>
+              </div>
+            </div>
+          </div>
+          {/* Page dots */}
+          <div className="flex justify-center gap-1.5 pt-1">
+            {[0, 1].map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-label={`page ${p + 1}`}
+                onClick={() => setGridPage(p)}
+                className={`w-1.5 h-1.5 rounded-full ${gridPage === p ? "bg-brand-500" : "bg-text-subtle/40"}`}
               />
-            );
-          })}
+            ))}
+          </div>
         </div>
+      )}
+
+      {keyEditor && (
+        <QuickKeyEditor
+          initial={keyEditor.initial}
+          platform={quick.platform}
+          workspacePath={workspacePath}
+          onSave={(key) => { quick.save({ ...key, id: key.id || newQuickKeyId() }); setKeyEditor(null); }}
+          onDelete={(key) => { quick.remove(key); setKeyEditor(null); }}
+          onClose={() => setKeyEditor(null)}
+        />
+      )}
+      {showCommands && (
+        <SessionCommandsSheet
+          bus={bus}
+          sessionId={sessionId}
+          onPick={(cmd, run) => { setShowCommands(false); runQuickCommand(cmd, run); }}
+          onClose={() => setShowCommands(false)}
+        />
       )}
 
       {/* Bottom keyboard bar — desktop/tablet only: phones get the key grid above */}
@@ -780,9 +947,9 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
 };
 
 // One grid key. A tap acts on click (so a dialog it opens is not shut by that same
-// click); a long press sends `onHold` instead; `repeat` keys send on press and keep
-// sending while held, like a hardware key.
-function GridKey({ label, title, active, repeat, onPress, onHold }) {
+// click); a long press sends `onHold` instead; `repeat` keys start repeating once held.
+// A press that turns into a page swipe (`isSwiping`) does nothing.
+function GridKey({ label, title, active, repeat, onPress, onHold, isSwiping = () => false, dim = false }) {
   const timer = useRef(null);
   const consumed = useRef(false);
   const isDown = useRef(false);
@@ -794,19 +961,27 @@ function GridKey({ label, title, active, repeat, onPress, onHold }) {
     consumed.current = false;
     stop();
     if (repeat) {
-      onPress();
-      consumed.current = true;
-      const tick = () => { onPress(); timer.current = setTimeout(tick, GRID_REPEAT_MS); };
+      const tick = () => {
+        if (isSwiping()) return;
+        consumed.current = true;
+        onPress();
+        timer.current = setTimeout(tick, GRID_REPEAT_MS);
+      };
       timer.current = setTimeout(tick, GRID_REPEAT_DELAY_MS);
     } else if (onHold) {
-      timer.current = setTimeout(() => { consumed.current = true; vibrate(20); onHold(); }, GRID_HOLD_MS);
+      timer.current = setTimeout(() => {
+        if (isSwiping()) return;
+        consumed.current = true;
+        vibrate(20);
+        onHold();
+      }, GRID_HOLD_MS);
     }
   };
   const up = () => { isDown.current = false; stop(); };
   // Touch fires pointerleave right after pointerup too; only a finger sliding off cancels.
   const leave = () => { if (!isDown.current) return; isDown.current = false; stop(); consumed.current = true; };
   const click = () => {
-    if (!consumed.current) onPress();
+    if (!consumed.current && !isSwiping()) onPress();
     consumed.current = true;
   };
   return (
@@ -820,12 +995,12 @@ function GridKey({ label, title, active, repeat, onPress, onHold }) {
       onClick={click}
       onMouseDown={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
-      className={`relative h-10 flex items-center justify-center text-[13px] font-medium rounded-[3px] touch-none ${
-        active ? "bg-brand-500 text-white" : "bg-surface-2 text-text active:bg-surface-3"
+      className={`relative h-10 min-w-0 flex items-center justify-center text-[13px] font-medium rounded-[3px] touch-none overflow-hidden ${
+        active ? "bg-brand-500 text-white" : dim ? "bg-surface-2/50 text-text" : "bg-surface-2 text-text active:bg-surface-3"
       }`}
     >
       {label}
-      {onHold && <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-text-subtle/70" />}
+      {onHold && !dim && <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-text-subtle/70" />}
     </button>
   );
 }

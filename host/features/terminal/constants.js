@@ -80,6 +80,23 @@ export const FG_PROBE = {
 // Linux reads the real foreground instead).
 export const MUX_LAUNCHERS = { psmux: "psmux", pmux: "psmux", tmux: "psmux" };
 
+// Command history key (commandLog.js): lines kept per terminal, longest line kept,
+// how much of the shell's history file is read and how many entries it yields.
+export const COMMAND_LOG = {
+  PER_SESSION: 100,
+  MAX_LENGTH: 1000,
+  SHELL_TAIL_BYTES: 256 * 1024,
+  SHELL_LIMIT: 200,
+  SAVE_DEBOUNCE_MS: 2000
+};
+
+// Custom command keys (quickKeys.js).
+export const QUICK_KEYS = {
+  MAX_KEYS: 300,
+  LABEL_MAX: 24,
+  COMMAND_MAX: 4000
+};
+
 // PTY bounds: narrow cols irreversibly reflows scrollback.
 export const RESIZE_MIN_COLS = 20;
 export const RESIZE_MIN_ROWS = 4;

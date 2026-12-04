@@ -342,6 +342,23 @@ export const TERMINAL_GRID_ROWS = [
   ]
 ];
 export const GRID_HOLD_MS = 450;
+// The page strip starts following the finger (and the press stops being a key tap)
+// after this much sideways travel, flips
+// page when let go past this share of its width, drags at this fraction past either
+// end, and settles over this long.
+export const GRID_DRAG_START_PX = 8;
+export const GRID_SNAP_RATIO = 0.25;
+export const GRID_EDGE_RESIST = 0.3;
+export const GRID_SETTLE_MS = 220;
+// Page 2: the history key, then this many slots for custom command keys.
+export const QUICK_KEY_SLOTS = 13;
+// An older host never answers the history request; stop waiting after this.
+export const SESSION_COMMANDS_TIMEOUT_MS = 5000;
+export const QUICK_KEY_SCOPES = ["all", "os", "host", "workspace", "device"];
+export const QUICK_KEY_LABEL_MAX = 24;
+export const QUICK_KEY_COMMAND_MAX = 4000;
+export const QUICK_KEYS_DEVICE_STORE = "9remote.quickKeys";
+export const PLATFORM_NAMES = { linux: "Linux", win32: "Windows", darwin: "macOS" };
 export const GRID_REPEAT_DELAY_MS = 400;
 export const GRID_REPEAT_MS = 60;
 

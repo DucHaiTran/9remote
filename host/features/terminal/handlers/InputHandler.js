@@ -1,6 +1,8 @@
 import * as daemonClient from "../ptyDaemonClient.js";
 import { UPLOAD_DIR, saveSessionMetadata } from "../ptyHelper.js";
-import { getConversation, setSessionAgent, setConversationId, setLastPrompt, markMux } from "../statusManager.js";
+import { getConversation, setSessionAgent, getSessionAgent, setConversationId, setLastPrompt, markMux } from "../statusManager.js";
+import { recordCommand, sessionCommands } from "../commandLog.js";
+import { getQuickKeys, putQuickKeys } from "../quickKeys.js";
 import { fgProbeSupported } from "../fgProbe.js";
 import { MUX_LAUNCHERS } from "../constants.js";
 import { agentIdFromLaunchLine, parseResumeLine } from "../agentCatalog.js";
@@ -23,6 +25,9 @@ const INPUT_LINE_CAP = 256;
 const inputLines = new Map(); // sessionId -> partial line since last Enter
 
 function evalLaunchLine(sessionId, line) {
+  // A line typed at the shell (not into a running agent's prompt) is a command for the
+  // history key.
+  if (!getSessionAgent(sessionId)) recordCommand(sessionId, line);
   // A typed resume line carries the conversation id verbatim — recorded on the
   // spot, before any hook fires (and for CLIs whose hooks report no id at all).
   const resumed = parseResumeLine(line);
@@ -92,6 +97,20 @@ function applyResize(sessions, sessionId, cols, rows) {
 export function setupInputHandlers(socket, sessions) {
   // cb is optional: per-keystroke passthrough never passes one; composed sends from the
   // mobile input box do, so a dead carrier can surface as "not sent" instead of a swallow.
+  // The phone's history key: what this terminal ran, then the host's shell history.
+  socket.on("getSessionCommands", ({ sessionId } = {}, cb) => {
+    if (typeof cb !== "function") return;
+    if (!sessionId || !sessions.has(sessionId)) return cb({ success: false, error: "no-session" });
+    cb({ success: true, ...sessionCommands(sessionId, sessions.get(sessionId)?.shellId) });
+  });
+  socket.on("quickKeys:get", (_args, cb) => {
+    if (typeof cb === "function") cb({ success: true, keys: getQuickKeys(), platform: process.platform });
+  });
+  socket.on("quickKeys:put", ({ keys } = {}, cb) => {
+    const stored = putQuickKeys(keys);
+    if (typeof cb === "function") cb(stored ? { success: true, keys: stored, platform: process.platform } : { success: false, error: "invalid" });
+  });
+
   socket.on("input", ({ sessionId, data }, cb) => {
     if (!sessionId) return cb?.({ ok: false, error: "no-session-id" });
     const session = sessions.get(sessionId);
