@@ -49,3 +49,13 @@ export function formatMegabytes(bytes) {
   if (mb < MB_MIN_SHOWN) return `<${MB_MIN_SHOWN} MB`;
   return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
 }
+
+// Below a cent a chat reads as "<$0.01" rather than "$0.00".
+const USD_MIN_SHOWN = 0.01;
+
+// A chat's estimated API spend (Claude's own cost-state total), in US dollars; "" when unknown.
+export function formatUsd(amount) {
+  if (!amount || amount <= 0) return "";
+  if (amount < USD_MIN_SHOWN) return `<$${USD_MIN_SHOWN}`;
+  return `$${amount.toFixed(2)}`;
+}

@@ -149,13 +149,16 @@ function claudeEncode(cwd) {
 }
 const sha256 = (cwd) => crypto.createHash("sha256").update(cwd).digest("hex");
 
-// The newest names in a transcript's tail. Claude appends a custom-title record on every
-// /rename (and 9Remote's rename goes through /rename too) and ai-title records as it goes,
-// so a long chat's current name sits near the END — the head holds only its first one.
-function tailTitles(filePath) {
+// The newest names and spend in a transcript's tail. Claude appends a custom-title record on
+// every /rename (and 9Remote's rename goes through /rename too) and ai-title records as it
+// goes, so a long chat's current name sits near the END — the head holds only its first one.
+// cost-state carries the conversation's running total in USD; a process that opened a stale
+// copy can append a smaller one after it, so the largest total is the one spent.
+function tailMeta(filePath) {
+  const empty = { custom: "", ai: "", cost: 0 };
   const size = fileSizeBytes(filePath);
   const len = Math.min(size, HISTORY.TITLE_TAIL_BYTES);
-  if (!len) return { custom: "", ai: "" };
+  if (!len) return empty;
   let text = "";
   let fd;
   try {
@@ -164,21 +167,27 @@ function tailTitles(filePath) {
     fs.readSync(fd, buf, 0, len, size - len);
     text = buf.toString("utf8");
   } catch {
-    return { custom: "", ai: "" };
+    return empty;
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
   let custom = "";
   let ai = "";
+  let cost = 0;
   const lines = text.split("\n");
-  for (let i = lines.length - 1; i >= 0 && !custom; i--) {
+  for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
-    if (!line.includes("-title")) continue;
+    if (line.includes("\"cost-state\"")) {
+      const total = parseJson(line)?.totalCostUSD;
+      if (typeof total === "number" && total > cost) cost = total;
+      continue;
+    }
+    if (custom || !line.includes("-title")) continue;
     const rec = parseJson(line);
     if (rec?.type === "custom-title") custom = cleanTitle(rec.customTitle);
     else if (rec?.type === "ai-title" && !ai) ai = cleanTitle(rec.aiTitle);
   }
-  return { custom, ai };
+  return { custom, ai, cost };
 }
 
 function parseClaude(filePath) {
@@ -196,8 +205,12 @@ function parseClaude(filePath) {
     }
   }
   // A name the user gave beats one Claude made up; the newest of each beats older ones.
-  const tail = tailTitles(filePath);
-  return { sessionId: path.basename(filePath, ".jsonl"), title: tail.custom || headCustom || tail.ai || headAi || title };
+  const tail = tailMeta(filePath);
+  return {
+    sessionId: path.basename(filePath, ".jsonl"),
+    title: tail.custom || headCustom || tail.ai || headAi || title,
+    cost: tail.cost
+  };
 }
 
 function parseDroid(filePath) {
@@ -688,6 +701,7 @@ function byNewest(rows, source, cwd) {
       cwd: row.cwd || cwd,
       updatedAt: row.updatedAt || mtimeMs(row.filePath),
       size: row.size ?? (row.filePath ? fileSizeBytes(row.filePath) : 0),
+      cost: row.cost || 0,
       resume: resumeCommand(source.id, row.sessionId),
       filePath: row.filePath
     }))
@@ -936,6 +950,7 @@ export async function searchAgentSessions({ query, limit = HISTORY.SEARCH_LIMIT 
       cwd,
       updatedAt: mtimeMs(filePath),
       size: fileSizeBytes(filePath),
+      cost: parsed?.cost || 0,
       resume: resumeCommand(source.id, sessionId),
       filePath
     });

@@ -9,7 +9,7 @@ import { agentIconUrl, AGENT_ICON_CLS } from "@/features/terminal/constants/agen
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import ConfirmDialog from "./ConfirmDialog";
 import SessionIdLine from "./SessionIdLine";
-import { formatMegabytes } from "@/shared/utils/formatters";
+import { formatMegabytes, formatUsd } from "@/shared/utils/formatters";
 
 function relativeAge(ms, t) {
   const mins = Math.round((Date.now() - ms) / 60000);
@@ -323,6 +323,12 @@ export default function AgentHistoryModal({
                         <>
                           <span>•</span>
                           <span className="tabular-nums font-mono text-[10px] opacity-75">{formatMegabytes(row.size)}</span>
+                        </>
+                      )}
+                      {row.cost > 0 && (
+                        <>
+                          <span>•</span>
+                          <span className="tabular-nums font-mono text-[10px] opacity-75">{formatUsd(row.cost)}</span>
                         </>
                       )}
                     </div>

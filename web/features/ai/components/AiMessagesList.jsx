@@ -18,7 +18,7 @@ import { OPEN_SESSION_EVENT } from "@/features/terminal/constants/terminalConfig
 import { shortenHomePath } from "@/features/terminal/lib/workspaceGrouping";
 import { PAGE_BUDGET_BYTES, MAX_MOUNTED_BYTES, MAX_AUTO_PAGES, windowTop, opensMidTurn } from "../lib/messageWindow";
 import { anchorFrom, anchoredScrollTop, AT_BOTTOM_PX } from "../lib/scrollAnchor";
-import { formatMegabytes } from "@/shared/utils/formatters";
+import { formatMegabytes, formatUsd } from "@/shared/utils/formatters";
 import SessionIdLine from "@/shared/components/ui/SessionIdLine";
 
 const EMPTY_MESSAGES = [];
@@ -304,6 +304,7 @@ const AiEmptyState = memo(function AiEmptyState({ engine, engineMeta, workspaceP
                   <span className="shrink-0 text-[10px] font-mono text-text-muted">
                     {relativeAge(row.updatedAt)}
                     {row.size > 0 && ` · ${formatMegabytes(row.size)}`}
+                    {row.cost > 0 && ` · ${formatUsd(row.cost)}`}
                   </span>
                 </button>
               );

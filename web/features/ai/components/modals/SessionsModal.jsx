@@ -8,7 +8,7 @@ import { OPEN_SESSION_EVENT } from "@/features/terminal/constants/terminalConfig
 import { agentIconUrl, AGENT_ICON_CLS } from "@/features/terminal/constants/agentCli";
 import { ModalShell } from "./ModalShell";
 import SessionIdLine from "@/shared/components/ui/SessionIdLine";
-import { formatMegabytes } from "@/shared/utils/formatters";
+import { formatMegabytes, formatUsd } from "@/shared/utils/formatters";
 
 function relativeAge(ms) {
   if (!ms) return "";
@@ -151,6 +151,7 @@ export const SessionsModal = memo(function SessionsModal({
                   <span className="shrink-0 text-[10px] font-mono text-text-subtle tabular-nums">
                     {relativeAge(row.updatedAt)}
                     {row.size > 0 && ` · ${formatMegabytes(row.size)}`}
+                    {row.cost > 0 && ` · ${formatUsd(row.cost)}`}
                   </span>
                 ) : null}
               </div>
