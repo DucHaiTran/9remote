@@ -76,7 +76,7 @@ export default function RecentSessionsButton({ className = "", size = 16 }) {
                 className="w-full flex items-center gap-2 px-2 py-1.5 rounded-brand text-left hover:bg-surface-2 active:bg-surface-2"
               >
                 <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 term-dot ${v.cls}`} style={{ background: v.dot }} />
-                <SessionAgentIcon agent={agentBySession?.[row.s.id] ?? row.s.agent} tool={row.status?.tool} fg={row.status?.fg} />
+                <SessionAgentIcon sessionId={row.s.id} agent={agentBySession?.[row.s.id] ?? row.s.agent} tool={row.status?.tool} fg={row.status?.fg} />
                 <span className="flex-1 min-w-0 flex flex-col">
                   <span className="text-xs text-text truncate">{row.s.name || t("terminal.defaultName")}</span>
                   {sub && <span className="text-[10px] text-text-subtle truncate">{sub}</span>}

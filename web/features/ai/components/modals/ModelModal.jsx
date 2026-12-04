@@ -20,7 +20,10 @@ export const ModelModal = memo(function ModelModal({
   onClose,
   onSelectModel,
   onSelectEffort,
-  isTurnRunning = false
+  isTurnRunning = false,
+  codeMode = null,
+  canToggleCodeMode = false,
+  onToggleCodeMode
 }) {
   const [query, setQuery] = useState("");
   const [pendingModel, setPendingModel] = useState(currentModel);
@@ -137,6 +140,31 @@ export const ModelModal = memo(function ModelModal({
                 {effort}
               </button>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Code Mode: chosen before the first message; null = engine has no such mode */}
+      {codeMode !== null && (
+        <div className="px-3 pt-3 shrink-0">
+          <button
+            type="button"
+            disabled={!canToggleCodeMode}
+            onClick={() => { vibrate(); onToggleCodeMode?.(!codeMode); }}
+            className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-brand text-[11px] font-mono border transition-colors ${
+              codeMode
+                ? "border-brand-500 bg-brand-500/10 text-brand-400"
+                : "border-border-subtle bg-surface-2/30 text-text-muted hover:text-text hover:bg-surface-2"
+            } disabled:opacity-40 disabled:cursor-not-allowed`}
+            title={canToggleCodeMode ? undefined : "Code Mode is set before the first message"}
+          >
+            <span>Code Mode (experimental)</span>
+            <span>{codeMode ? "ON" : "OFF"}</span>
+          </button>
+          <div className="text-[10px] text-text-subtle mt-1">
+            {canToggleCodeMode
+              ? "Only before the first message. Code Mode chats don't show in CLI /resume."
+              : "Fixed for this chat once it has messages."}
           </div>
         </div>
       )}

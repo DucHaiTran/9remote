@@ -8,7 +8,8 @@ import { toolStart, toolResult, asyncHandle, taskNotificationFrom } from "./tool
 import { transcriptImageMeta } from "./aiAttachment.js";
 
 // Untrusted client-supplied id: plain ids only, plus a projects-dir jail below — `..` would otherwise read any file on disk.
-export const CLAUDE_SESSION_ID_RE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/;
+import { CLAUDE_SESSION_ID_RE } from "./constants.js";
+export { CLAUDE_SESSION_ID_RE };
 
 // Origins the CLI writes its own messages under — not turns anyone typed.
 const CLAUDE_INJECTED_ORIGINS = ["task-notification"];

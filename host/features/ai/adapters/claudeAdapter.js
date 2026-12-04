@@ -4,7 +4,8 @@ import { getExtendedEnv } from "./env.js";
 import { stageAttachment } from "../aiAttachment.js";
 import { LocalProc } from "../proc/localProc.js";
 import { decodeLine } from "../proc/daemonProc.js";
-import { claudeBin } from "../constants.js";
+import { claudeBin, CLAUDE_CODE_MODE } from "../constants.js";
+import { transcriptCodeMode } from "../claudeSessionFile.js";
 
 // A rewind of a long session is not instant; timeout is opt-in — see JsonRpcClient.request.
 const REWIND_CONTROL_TIMEOUT_MS = 60000;
@@ -82,6 +83,10 @@ export class ClaudeAdapter {
     this.currentMode = "default";
     // Reasoning effort (--effort); empty means the CLI default.
     this.effort = "";
+    // Code Mode as the user picked it, and as the running process actually has it: a
+    // conversation already on disk keeps the mode it was born in, whatever the pick.
+    this.codeMode = false;
+    this.activeCodeMode = false;
     this.pendingRequests = new Map();
     this.toolCalls = new Map();
     this.turnStreamedText = "";
@@ -102,8 +107,18 @@ export class ClaudeAdapter {
   /** Returns lines emitted before handlers were in place, for the caller to parse first. */
   async start(mode = "default", resumeSessionId = null) {
     this._reset(mode);
+    this.activeCodeMode = this._effectiveCodeMode(resumeSessionId);
+    const env = getExtendedEnv({
+      hostSessionId: this.hostSessionId,
+      ...(this.activeCodeMode ? { entrypoint: CLAUDE_CODE_MODE.ENTRYPOINT } : {})
+    });
     // keepStdin: every later turn and answer rides this same pipe — closing it ends the conversation at birth.
-    return await this.proc.start({ bin: claudeBin(), args: this._args(mode, resumeSessionId), cwd: this.cwd, env: getExtendedEnv({ hostSessionId: this.hostSessionId }), keepStdin: true });
+    return await this.proc.start({ bin: claudeBin(), args: this._args(mode, resumeSessionId), cwd: this.cwd, env, keepStdin: true });
+  }
+
+  _effectiveCodeMode(resumeSessionId) {
+    const onDisk = resumeSessionId ? transcriptCodeMode(resumeSessionId) : null;
+    return onDisk ?? this.codeMode;
   }
 
   /** Re-attach to the daemon's process from a line offset; `alive:false` means nothing to adopt. */
@@ -111,6 +126,7 @@ export class ClaudeAdapter {
     const f = typeof from === "object" && from !== null ? from.from ?? 0 : Number(from) || 0;
     const ep = typeof from === "object" && from !== null ? from.epoch ?? null : epoch ?? null;
     this._reset(this.currentMode);
+    this.activeCodeMode = this._effectiveCodeMode(this.metadata.sessionId || null);
     const fetch = await this.proc.attach(f, ep);
     // A live process is NOT a running turn — this CLI idles between turns; `alive` alone would wedge the flag and block rewinds.
     if (fetch.alive) this.isTurnRunning = this._midTurn(fetch);
@@ -185,11 +201,12 @@ export class ClaudeAdapter {
     if (this.metadata.model) args.push("--model", this.metadata.model);
     if (this.effort) args.push("--effort", this.effort);
     if (resumeSessionId) args.push("--resume", resumeSessionId);
+    if (this.activeCodeMode) args.push("--settings", CLAUDE_CODE_MODE.SETTINGS);
     return args;
   }
 
   /** `resume` is one-shot: kept, every later rebuild would re-bind the thread we just left. */
-  async setOptions({ mode, model, resume, effort }) {
+  async setOptions({ mode, model, resume, effort, codeMode }) {
     let fetch = null;
     let restartNeeded = false;
     if (model && model !== this.metadata.model) { this.metadata.model = model; restartNeeded = true; }
@@ -197,13 +214,15 @@ export class ClaudeAdapter {
     // Reasoning effort is a spawn-time flag, so changing it needs a restart.
     if (effort && effort !== this.effort) { this.effort = effort; restartNeeded = true; }
     if (resume && resume !== this.metadata.sessionId) { this.metadata.sessionId = resume; restartNeeded = true; }
+    // A spawn-time flag too. A conversation already on disk ignores it (see _effectiveCodeMode).
+    if (typeof codeMode === "boolean" && codeMode !== this.codeMode) { this.codeMode = codeMode; restartNeeded = true; }
     if (restartNeeded) {
       // stop() must not clear the line hook — start() rebinds it right after, and a gap holds every new line.
       await this.proc.stop();
       this.isTurnRunning = false;
       fetch = await this.start(this.currentMode, this.metadata.sessionId || null);
     }
-    this.onEvent?.("init", { ...this.metadata, permissionMode: this.currentMode, ...(this.effort ? { effort: this.effort } : {}) });
+    this.onEvent?.("init", { ...this.metadata, permissionMode: this.currentMode, codeMode: this.activeCodeMode, ...(this.effort ? { effort: this.effort } : {}) });
     return fetch;
   }
 
@@ -258,7 +277,7 @@ export class ClaudeAdapter {
         slashCommands: data.slash_commands || [],
       };
       // Empty effort means the CLI decides — sending it would wipe the level init published.
-      this.onEvent?.("init", { ...this.metadata, ...(this.effort ? { effort: this.effort } : {}) });
+      this.onEvent?.("init", { ...this.metadata, codeMode: this.activeCodeMode, ...(this.effort ? { effort: this.effort } : {}) });
       return;
     }
 

@@ -86,6 +86,7 @@ export default function NewTerminalModal({
   // On by default — the agent acts without approval prompts unless the user opted out before
   const [skipPermissions, setSkipPermissions] = useState(() => loadTerminalPrefs().yolo);
   const [useByobu, setUseByobu] = useState(() => loadTerminalPrefs().byobu);
+  const [codeMode, setCodeMode] = useState(() => loadTerminalPrefs().codeMode);
   const [shellId, setShellId] = useState(() => {
     const saved = loadShellPref();
     if (saved && shells.some((s) => s.id === saved)) return saved;
@@ -297,6 +298,8 @@ export default function NewTerminalModal({
       savePref(TERMINAL_PREF_KEYS.agent, picked?.id || "");
       savePref(TERMINAL_PREF_KEYS.yolo, skipPermissions ? "1" : "0");
       savePref(TERMINAL_PREF_KEYS.byobu, useByobu ? "1" : "0");
+      // Read by the new pane's first ai:create (useAiSession) — the chat is born in it.
+      if (picked?.isAiUi && picked.aiEngine === "claude") savePref(TERMINAL_PREF_KEYS.codeMode, codeMode ? "1" : "0");
       const yolo = skipPermissions && canSkipPermissions(picked);
       const multiplex = isWindowsHost ? psmuxLaunch : byobuLaunch;
       const launch = byobuFor(picked) ? multiplex(agentLaunchCommand(picked, yolo)) : picked;
@@ -596,6 +599,17 @@ export default function NewTerminalModal({
             ))}
           </div>}
           {byobuFor(agent) && agent && <p className="text-[11px] text-text-muted px-0.5">{t(isWindowsHost ? "terminal.psmuxAgentHint" : "terminal.byobuAgentHint", { agent: agent.short || agent.label })}</p>}
+          {agent?.isAiUi && agent.aiEngine === "claude" && (
+            <label className="flex items-center gap-2 px-0.5 select-none cursor-pointer" title="Code Mode chats don't show in CLI /resume">
+              <input
+                type="checkbox"
+                checked={codeMode}
+                onChange={(e) => setCodeMode(e.target.checked)}
+                className="w-4 h-4 accent-brand-500 cursor-pointer"
+              />
+              <span className="text-xs text-text-muted">Code Mode (experimental)</span>
+            </label>
+          )}
           {/* Always mounted — dimmed when the pick has no skip mode, so switching picks never resizes */}
           <label className={`flex items-center gap-2 px-0.5 select-none ${canSkip ? "cursor-pointer" : "opacity-50 cursor-not-allowed"}`}>
             <input

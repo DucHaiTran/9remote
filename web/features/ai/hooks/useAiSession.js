@@ -1,5 +1,6 @@
 "use client";
 
+import { loadTerminalPrefs } from "@/features/terminal/constants/agentCli";
 import { useEffect, useRef, useCallback, useState } from "react";
 import { unstable_batchedUpdates } from "react-dom";
 import { useAiStore } from "@/shared/stores/aiStore";
@@ -954,7 +955,9 @@ export function useAiSession({
       cwd: workspacePath,
       options: {
         defaultMode: getEngineConfig(engine).defaultMode,
-        defaultEffort: getEngineConfig(engine).defaultEffort
+        defaultEffort: getEngineConfig(engine).defaultEffort,
+        // Only ever sent as on: an off pick must not undo a chat that was born in Code Mode.
+        ...(engine === "claude" && loadTerminalPrefs().codeMode ? { codeMode: true } : {})
       }
     }, (res) => {
       const isNewest = gen === hydrateSeqRef.current;

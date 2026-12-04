@@ -21,6 +21,7 @@ import { useFleetStore } from "@/shared/stores/fleetStore";
 import { useNotificationStore } from "@/shared/stores/notificationStore";
 import { connForSession, connOf, useAllSessionStatus } from "@/shared/transport/hostConn";
 import ConversationInfoLine from "./ConversationInfoLine";
+import CodeModeBadge from "@/features/ai/components/CodeModeBadge";
 import { useI18n } from "@/shared/i18n";
 import { useInputMode } from "@/shared/hooks/useInputMode";
 import { withHint } from "@/features/terminal/constants/shortcuts";
@@ -516,6 +517,7 @@ function TerminalHeader({
                 ? <img src={tabIcon} alt="" draggable={false} className={`w-3.5 h-3.5 object-contain ${AGENT_ICON_CLS}`} />
                 : <PlainShellGlyph size={14} />}
               <MuxBadge mux={fg?.mux} />
+              {iconAgent === "claude-ui" && <CodeModeBadge sessionId={session.id} />}
             </span>
           ) : (
             <span

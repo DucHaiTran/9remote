@@ -4,6 +4,7 @@ import { Terminal } from "@/shared/components/ui/Icon";
 import { agentIconUrl, AGENT_ICON_CLS } from "../constants/agentCli";
 import { AGENT_ICONS } from "../constants/agentLabels";
 import { MUX_BADGES } from "../constants/terminalConfig";
+import CodeModeBadge from "@/features/ai/components/CodeModeBadge";
 
 // A small letter in the icon's corner while the terminal runs inside byobu/tmux/psmux.
 export function MuxBadge({ mux }) {
@@ -41,11 +42,13 @@ export function PlainShellGlyph({ size = 14, className = "" }) {
 // A terminal row's leading icon: the engine's bundled logo — UI engines get their
 // own icon, a hook-reported tool falls back to the label's icon, and a plain shell
 // gets the black terminal tile. Shared by the main tree and other hosts' trees.
-export default function SessionAgentIcon({ agent = null, tool = null, fg = null }) {
+export default function SessionAgentIcon({ agent = null, tool = null, fg = null, sessionId = null }) {
   // Callers may hand the picked option object; only its id names the engine.
   const agentId = typeof agent === "string" ? agent : (agent?.id || null);
   if (agentId?.endsWith("-ui")) {
-    return <img src={agentIconUrl(agentId)} alt="" draggable={false} className={`w-3.5 h-3.5 flex-shrink-0 object-contain ${AGENT_ICON_CLS}`} />;
+    const img = <img src={agentIconUrl(agentId)} alt="" draggable={false} className={`w-3.5 h-3.5 flex-shrink-0 object-contain ${AGENT_ICON_CLS}`} />;
+    if (agentId !== "claude-ui" || !sessionId) return img;
+    return <span className="relative inline-flex shrink-0">{img}<CodeModeBadge sessionId={sessionId} /></span>;
   }
   const live = iconAgentOf(agentId, fg, tool);
   const icon = AGENT_ICONS[live]

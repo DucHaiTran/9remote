@@ -52,6 +52,8 @@ const AGENT_PREF_KEY = "9remote.terminal.agentPref";
 // v2: default flipped to on — a new key so an old opt-out value isn't read as one
 const YOLO_PREF_KEY = "9remote.terminal.yoloPref2";
 const BYOBU_PREF_KEY = "9remote.terminal.byobuPref";
+// Claude UI panes start their conversation in Code Mode; off by default.
+const CODE_MODE_PREF_KEY = "9remote.terminal.codeModePref";
 
 // Set by the host's PTY daemon (BYOBU_LAUNCHER_ENV) to its Byobu launcher.
 const BYOBU_LAUNCHER_VAR = "NINE_REMOTE_BYOBU";
@@ -76,7 +78,7 @@ export function savePref(key, value) {
   try { localStorage.setItem(key, value); } catch {}
 }
 
-export const TERMINAL_PREF_KEYS = { shell: SHELL_PREF_KEY, agent: AGENT_PREF_KEY, yolo: YOLO_PREF_KEY, byobu: BYOBU_PREF_KEY };
+export const TERMINAL_PREF_KEYS = { shell: SHELL_PREF_KEY, agent: AGENT_PREF_KEY, yolo: YOLO_PREF_KEY, byobu: BYOBU_PREF_KEY, codeMode: CODE_MODE_PREF_KEY };
 
 export function loadShellPref() {
   return loadPref(SHELL_PREF_KEY);
@@ -88,6 +90,7 @@ export function loadTerminalPrefs() {
     agentId: loadPref(AGENT_PREF_KEY) || "",
     shellId: loadPref(SHELL_PREF_KEY),
     yolo: loadPref(YOLO_PREF_KEY) !== "0",
-    byobu: loadPref(BYOBU_PREF_KEY) === "1"
+    byobu: loadPref(BYOBU_PREF_KEY) === "1",
+    codeMode: loadPref(CODE_MODE_PREF_KEY) === "1"
   };
 }

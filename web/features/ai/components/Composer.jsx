@@ -1,7 +1,8 @@
 "use client";
 
 import { memo, useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { Send, Square, Terminal, FileCode, Folder, Zap, ChevronUp, Check, X, Paperclip, Image as ImageIcon, Mic, MicOff, History, Search, AlertCircle, RotateCw } from "@/shared/components/ui/Icon";
+import { Send, Square, Terminal, FileCode, Folder, Zap, ChevronUp, Check, X, Paperclip, Image as ImageIcon, Mic, MicOff, History, Search, AlertCircle, RotateCw, Braces } from "@/shared/components/ui/Icon";
+import CodeModeBadge from "./CodeModeBadge";
 import { ENGINE_INFO, SKIP_BEHAVIOR, SKIP_MESSAGE } from "../constants";
 import { getEngineConfig } from "../registry";
 import { buildSlashItems } from "../lib/slashMenu";
@@ -72,6 +73,8 @@ export const Composer = memo(function Composer({
   // Live engine command feed (opencode /command, omp available_commands_update).
   const storeCommands = useAiStore((s) => s.bySession[sessionId]?.metadata?.commands) || EMPTY_ARRAY;
   const storeMode = useAiStore((s) => s.bySession[sessionId]?.permissionMode);
+  const codeMode = useAiStore((s) => s.bySession[sessionId]?.metadata?.codeMode === true);
+  const hasMessages = useAiStore((s) => (s.bySession[sessionId]?.messages?.length || 0) > 0);
   const storeTier = useAiStore((s) => s.bySession[sessionId]?.metadata?.effort || s.bySession[sessionId]?.metadata?.variant);
   const permissionMode = storeMode || engineConfig.defaultMode;
 
@@ -1051,7 +1054,10 @@ export const Composer = memo(function Composer({
                 className="min-w-0 px-1.5 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 font-mono text-text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                 title={isTurnRunning ? "Cannot change model while turn is running" : "Select model (/model)"}
               >
-                <img src={agentIconUrl(`${engine}-ui`)} alt="" className={`w-3.5 h-3.5 object-contain shrink-0 ${AGENT_ICON_CLS}`} />
+                <span className="relative inline-flex shrink-0">
+                  <img src={agentIconUrl(`${engine}-ui`)} alt="" className={`w-3.5 h-3.5 object-contain shrink-0 ${AGENT_ICON_CLS}`} />
+                  {engine === "claude" && <CodeModeBadge sessionId={sessionId} />}
+                </span>
                 <span dir="rtl" className="truncate min-w-0"><bdi>{displayModel}</bdi></span>
                 <ChevronUp size={11} className={`text-text-muted shrink-0 transition-transform ${modelMenuOpen ? "" : "rotate-180"}`} />
               </button>
@@ -1124,6 +1130,18 @@ export const Composer = memo(function Composer({
                       })}
                     </div>
                   ))}
+                  {engine === "claude" && (
+                    <button
+                      type="button"
+                      disabled={hasMessages}
+                      onClick={() => { vibrate(); onOptionChange?.("codeMode", !codeMode); }}
+                      title={hasMessages ? "Fixed once the chat has messages — open a new Claude UI for Code Mode" : "Code Mode chats don't show in CLI /resume"}
+                      className="w-full mt-1 pt-1.5 px-2 pb-1 border-t border-border-subtle text-left text-xs flex items-center justify-between gap-2 text-text-muted hover:text-text disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-muted"
+                    >
+                      <span className="flex items-center gap-1.5"><Braces size={12} /> Code Mode</span>
+                      <span className={`font-mono text-[10px] ${codeMode ? "text-brand-400" : ""}`}>{codeMode ? "ON" : "OFF"}</span>
+                    </button>
+                  )}
                 </div>
               )}
 

@@ -14,6 +14,19 @@ export function claudeBin() {
   return process.env.NREMOTE_CLAUDE_BIN || "claude";
 }
 
+// A Claude conversation id as it may appear in a transcript filename.
+export const CLAUDE_SESSION_ID_RE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/;
+
+// Claude Code's Code Mode in a chat pane. Headless (-p) honours the opt-in only from the
+// --settings flag, and only under an SDK entrypoint — which /resume in the TUI does not list.
+export const CLAUDE_CODE_MODE = Object.freeze({
+  SETTINGS: JSON.stringify({ env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" } }),
+  ENTRYPOINT: "sdk-cli",
+  // First record of a conversation started in Code Mode.
+  MARKER: "\"type\":\"repl-mode\"",
+  HEAD_BYTES: 64 * 1024
+});
+
 export const AI_SOCKET_EVENTS = {
   CREATE: "ai:create",
   PEEK_SEQ: "ai:peekSeq",

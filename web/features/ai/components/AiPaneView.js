@@ -106,6 +106,7 @@ export const AiPaneView = memo(function AiPaneView({
   const activeBlocked = useAiStore((s) => s.bySession[sessionId]?.activeBlocked);
   const metadata = useAiStore((s) => s.bySession[sessionId]?.metadata) || DEFAULT_METADATA;
   const tasks = useAiStore((s) => s.bySession[sessionId]?.tasks) || EMPTY_TASKS;
+  const hasMessages = useAiStore((s) => (s.bySession[sessionId]?.messages?.length || 0) > 0);
   const setPermissionMode = useAiStore((s) => s.setPermissionMode);
 
   const sessionState = useSessionStatus(sessionId);
@@ -524,6 +525,9 @@ export const AiPaneView = memo(function AiPaneView({
           onClose={() => setActiveModal(null)}
           onSelectModel={handleSelectModel}
           onSelectEffort={(effort) => emitOptions({ effort })}
+          codeMode={engine === "claude" ? metadata.codeMode === true : null}
+          canToggleCodeMode={!isTurnRunning && !hasMessages}
+          onToggleCodeMode={(codeMode) => emitOptions({ codeMode })}
         />
       )}
 

@@ -27,7 +27,7 @@ export const PROGRAMMATIC_ENTRYPOINTS = ["sdk-cli", "sdk-ts", "sdk-py"];
 // Deliberately not "cli" (rewritten) and not one of the above (filtered out of /resume).
 const CHAT_ENTRYPOINT = "9remote";
 
-export function getExtendedEnv({ hostSessionId } = {}) {
+export function getExtendedEnv({ hostSessionId, entrypoint = CHAT_ENTRYPOINT } = {}) {
   const home = os.homedir();
   const extraPaths = process.platform === "win32" ? [
     path.join(home, "AppData", "Roaming", "npm"),
@@ -59,6 +59,7 @@ export function getExtendedEnv({ hostSessionId } = {}) {
     // Stamped so the chat's transcript is one the TUI's /resume will list. Without it the
     // CLI defaults to `sdk-cli`, and `/resume` hides every programmatic transcript — the
     // chat and the TUI then keep separate histories of the same conversation.
-    [CLAUDE_ENTRYPOINT_ENV]: CHAT_ENTRYPOINT
+    // Code Mode panes pass an SDK one instead: headless Code Mode refuses any other.
+    [CLAUDE_ENTRYPOINT_ENV]: entrypoint
   };
 }

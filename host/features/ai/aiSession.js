@@ -1330,6 +1330,7 @@ export class AiSession {
     if (rest?.mode) this.permissionMode = rest.mode;
     if (rest?.effort) this.effort = rest.effort;
     if (rest?.model) this.model = rest.model;
+    if (typeof rest?.codeMode === "boolean") this.options = { ...this.options, codeMode: rest.codeMode };
     if (rest?.model || rest?.effort) {
       saveAiPreference(this.engine, { model: this.model, effort: this.effort });
     }
@@ -1360,9 +1361,10 @@ export class AiSession {
       }
     }
     // Spawn-time flags restart the CLI, which kills a turn in flight — defer to turn end.
+    const codeModeChanged = typeof rest?.codeMode === "boolean";
     if (this.isTurnRunning) {
       this.restartPending = true;
-      if (rest?.mode || rest?.effort || rest?.model || resume) {
+      if (rest?.mode || rest?.effort || rest?.model || codeModeChanged || resume) {
         // KV too, not just the snapshot file — an agent death between turns must not
         // lose the pick to the last turn-end write.
         this._saveKvState();
@@ -1373,8 +1375,8 @@ export class AiSession {
     // Forward only the validated id, and replay the restart's fetch — or a mode change holds every line forever.
     const fetch = this.adapter?.setOptions?.({ ...opts, resume });
     if (fetch?.then) fetch.then((f) => this._replay(f));
-    // effort/mode/model are snapshot state: a reload or /clear rebuild must restore them.
-    if (rest?.mode || rest?.effort || rest?.model || resume) {
+    // effort/mode/model/codeMode are snapshot state: a reload or /clear rebuild must restore them.
+    if (rest?.mode || rest?.effort || rest?.model || codeModeChanged || resume) {
       this._saveKvState();
       this.flushSaveSnapshot();
     }
@@ -1386,7 +1388,7 @@ export class AiSession {
     this.restartPending = false;
     const resume = this.pendingResume || null;
     this.pendingResume = null;
-    const fetch = this.adapter?.setOptions?.({ mode: this.permissionMode, model: this.model, effort: this.effort, ...(resume ? { resume } : {}) });
+    const fetch = this.adapter?.setOptions?.({ mode: this.permissionMode, model: this.model, effort: this.effort, codeMode: this.options.codeMode === true, ...(resume ? { resume } : {}) });
     if (fetch?.then) fetch.then((f) => this._replay(f));
   }
 

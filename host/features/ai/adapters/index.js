@@ -37,6 +37,7 @@ export const ENGINES = Object.freeze({
       // Set BEFORE start(): setOptions would restart the CLI and spawn a second process.
       if (ctx.model) adapter.metadata.model = ctx.model;
       if (ctx.effort) adapter.effort = ctx.effort;
+      adapter.codeMode = ctx.options?.codeMode === true;
       // The id every respawn resumes from. Without it an adapter that never saw an init
       // (adopted live, or rebuilt after sleep) respawns a FRESH conversation on refusal.
       if (ctx.sessionId) adapter.metadata.sessionId = ctx.sessionId;
