@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { conversationMetadata, getSessionAgent } from "./statusManager.js";
 import { PATHS } from "../../lib/constants.js";
+import { stripInheritedAgentEnv } from "../../lib/agentEnv.js";
 // Definition lives in constants.js — the daemon needs it without this module's
 // agent-side deps. Imported rather than bare-re-exported: the mkdir below needs the
 // binding in scope, and `export ... from` creates none.
@@ -42,6 +43,7 @@ export function buildShellEnv() {
   delete env.PORT;
   delete env.NODE_ENV;
   delete env.NREMOTE_ENV;
+  stripInheritedAgentEnv(env);
 
   Object.assign(env, {
     HOME: home,

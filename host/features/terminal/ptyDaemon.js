@@ -12,6 +12,7 @@ import { createRouter } from "./daemonRouter.js";
 import { createKvStore, kvRoutes } from "./daemonKv.js";
 import { takeBufferTail, takeBufferRange, bufferTotal } from "./bufferSlice.js";
 import { findLinuxDisplayEnv, hasDesktopDisplay } from "../../lib/x11Display.js";
+import { stripInheritedAgentEnv } from "../../lib/agentEnv.js";
 
 // NREMOTE_HOME keeps daemon state inside client root to isolate test daemon.
 const SOCKET_DIR = process.env.NREMOTE_HOME || path.join(os.homedir(), ".9remote");
@@ -108,6 +109,8 @@ function buildShellEnv(shellPath) {
   delete env.PORT;
   delete env.NODE_ENV;
   delete env.NREMOTE_ENV;
+  // A daemon an older server spawned may still carry an agent session's markers.
+  stripInheritedAgentEnv(env);
   // A host started from ssh or a tty hands its shells no DISPLAY and the ssh variables —
   // and Claude Code then refuses image paste ("no image over ssh"). These terminals are
   // local ones on a machine with a desktop, so they get its display and no ssh marks.

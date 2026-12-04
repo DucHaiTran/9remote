@@ -4,6 +4,7 @@
 // usual install locations ourselves.
 import os from "node:os";
 import path from "node:path";
+import { stripInheritedAgentEnv } from "../../../lib/agentEnv.js";
 
 // The PTY's session id, which every notify hook reads to say which terminal it came
 // from. A chat UI process gets it too, or the CLI's own hooks fire with no session to
@@ -47,7 +48,7 @@ export function getExtendedEnv({ hostSessionId } = {}) {
   const envPath = (process.env.PATH || "").split(path.delimiter);
   const combinedPath = Array.from(new Set([...extraPaths, ...envPath])).join(path.delimiter);
   return {
-    ...process.env,
+    ...stripInheritedAgentEnv({ ...process.env }),
     PATH: combinedPath,
     FORCE_COLOR: "1",
     // Always set, never inherited: an agent started from one of our own terminals has
