@@ -13,10 +13,14 @@ import {
   INPUT_CONTROL_KEYS,
   INPUT_ENTER_DELAY,
   INPUT_MAX_HEIGHT_MOBILE,
-  INPUT_MAX_HEIGHT_DESKTOP
+  INPUT_MAX_HEIGHT_DESKTOP,
+  TERMINAL_GRID_ROWS,
+  GRID_HOLD_MS,
+  GRID_REPEAT_DELAY_MS,
+  GRID_REPEAT_MS
 } from "@/features/terminal/constants/terminalConfig";
 import { vibrate } from "@/shared/utils/vibration";
-import { Paperclip, Settings, MoreHorizontal, X, CornerDownLeft, Mic, MicOff, History } from "@/shared/components/ui/Icon";
+import Icon, { Paperclip, Settings, MoreHorizontal, X, CornerDownLeft, Mic, MicOff, History } from "@/shared/components/ui/Icon";
 import CommandHistoryModal from "@/shared/components/ui/CommandHistoryModal";
 import CommandSuggestions, { pickCommandItems } from "@/shared/components/ui/CommandSuggestions";
 import { useTerminalHistoryStore } from "@/shared/stores/historyStore";
@@ -639,8 +643,19 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
               }}
               placeholder={hasPhysicalKeyboard ? (isMac() ? "Opt ←/→ · Opt 1…9 to switch tab" : "Ctrl+Shift+←/→ · 1…9 to switch tab") : t("mobileKeyboard.typeCommand")}
               rows={1}
-              className="block w-full pl-9 pr-16 py-2 bg-transparent text-text text-sm placeholder-text-muted placeholder:text-[11px] placeholder:leading-[20px] focus:outline-none resize-none overflow-y-auto touch-none"
+              className={`block w-full pl-9 ${isDesktop ? "pr-16" : "pr-24"} py-2 bg-transparent text-text text-sm placeholder-text-muted placeholder:text-[11px] placeholder:leading-[20px] focus:outline-none resize-none overflow-y-auto touch-none`}
             />
+            {/* Phones: the old key row is gone, so its ⋯ (extra keys + customize) lives here */}
+            {!isDesktop && !hasPhysicalKeyboard && (
+              <button
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={toggleExpanded}
+                title={t("mobileKeyboard.toggleExtraKeys")}
+                className={`absolute right-[4.25rem] top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center transition-colors touch-none ${isExpanded ? "text-brand-500" : "text-text-muted hover:text-text"}`}
+              >
+                {isExpanded ? <X size={14} /> : <MoreHorizontal size={14} />}
+              </button>
+            )}
             {textInput ? (
               <button
                 onMouseDown={(e) => e.preventDefault()}
@@ -688,8 +703,34 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
         </div>
       </div>
 
-      {/* Bottom keyboard bar */}
-      {!hasPhysicalKeyboard && (
+      {/* Phone key grid (Termux-style): fixed 2×7, arrows as an inverted T */}
+      {!hasPhysicalKeyboard && !isDesktop && (
+        <div className="grid grid-cols-7 gap-px px-1.5 pb-1.5 safe-area-bottom bg-bg select-none">
+          {TERMINAL_GRID_ROWS.flat().map((cfg) => {
+            const k = { ...TERMINAL_KEY_POOL.find((p) => p.id === cfg.id), ...cfg };
+            const press = () => {
+              if (k.type === "modifier") handleModifierToggle(k.key);
+              else if (k.type === "ctrl") sendKey(k.key, { ctrl: true });
+              else sendKey(k.key);
+            };
+            const hold = k.hold ? () => sendKey(k.hold.key, { ctrl: !!k.hold.ctrl, shift: !!k.hold.shift }) : null;
+            return (
+              <GridKey
+                key={k.id}
+                label={k.icon ? <Icon name={k.icon} size={18} /> : k.label}
+                title={k.hold ? `${k.label} · ${k.hold.label}` : undefined}
+                active={k.type === "modifier" && getModifierActive(k.id)}
+                repeat={!!k.repeat}
+                onPress={press}
+                onHold={hold}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      {/* Bottom keyboard bar — desktop/tablet only: phones get the key grid above */}
+      {!hasPhysicalKeyboard && isDesktop && (
         <div
           className="overflow-x-auto overflow-y-hidden touch-pan-x px-1.5 pb-1.5 safe-area-bottom bg-bg"
         >
@@ -737,5 +778,56 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
     </div>
   );
 };
+
+// One grid key. A tap acts on click (so a dialog it opens is not shut by that same
+// click); a long press sends `onHold` instead; `repeat` keys send on press and keep
+// sending while held, like a hardware key.
+function GridKey({ label, title, active, repeat, onPress, onHold }) {
+  const timer = useRef(null);
+  const consumed = useRef(false);
+  const isDown = useRef(false);
+  const stop = () => { clearTimeout(timer.current); timer.current = null; };
+  useEffect(() => stop, []);
+  const down = (e) => {
+    e.preventDefault();
+    isDown.current = true;
+    consumed.current = false;
+    stop();
+    if (repeat) {
+      onPress();
+      consumed.current = true;
+      const tick = () => { onPress(); timer.current = setTimeout(tick, GRID_REPEAT_MS); };
+      timer.current = setTimeout(tick, GRID_REPEAT_DELAY_MS);
+    } else if (onHold) {
+      timer.current = setTimeout(() => { consumed.current = true; vibrate(20); onHold(); }, GRID_HOLD_MS);
+    }
+  };
+  const up = () => { isDown.current = false; stop(); };
+  // Touch fires pointerleave right after pointerup too; only a finger sliding off cancels.
+  const leave = () => { if (!isDown.current) return; isDown.current = false; stop(); consumed.current = true; };
+  const click = () => {
+    if (!consumed.current) onPress();
+    consumed.current = true;
+  };
+  return (
+    <button
+      type="button"
+      title={title}
+      onPointerDown={down}
+      onPointerUp={up}
+      onPointerLeave={leave}
+      onPointerCancel={leave}
+      onClick={click}
+      onMouseDown={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()}
+      className={`relative h-10 flex items-center justify-center text-[13px] font-medium rounded-[3px] touch-none ${
+        active ? "bg-brand-500 text-white" : "bg-surface-2 text-text active:bg-surface-3"
+      }`}
+    >
+      {label}
+      {onHold && <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-text-subtle/70" />}
+    </button>
+  );
+}
 
 export default React.memo(MobileKeyboard);

@@ -9,7 +9,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { ImageAddon } from "@xterm/addon-image";
 import { THEMES, resolveTerminalTheme } from "@/features/terminal/constants/themes";
 import { termLog } from "@/shared/utils/termLog";
-import { TERMINAL_OPTIONS, RENDERER, ADDONS, isUserTyping, isTerminalReport, MIN_COLS, MIN_ROWS, SETTLE_DEBOUNCE_MS, ORIENTATION_SETTLE_MS, RECOVER_DEBOUNCE_MS, PEEK_TIMEOUT_MS, QUIET_PROBE_AFTER_MS, QUIET_PROBE_POLL_MS, HISTORY_FETCH, applyTerminalBackground, effectiveFontSize, CAPS_SENTINEL } from "@/features/terminal/constants/terminalConfig";
+import { TERMINAL_OPTIONS, RENDERER, ADDONS, isUserTyping, isTerminalReport, MIN_COLS, MIN_ROWS, SETTLE_DEBOUNCE_MS, ORIENTATION_SETTLE_MS, RECOVER_DEBOUNCE_MS, PEEK_TIMEOUT_MS, QUIET_PROBE_AFTER_MS, QUIET_PROBE_POLL_MS, HISTORY_FETCH, applyTerminalBackground, effectiveFontSize, CAPS_SENTINEL, CAPS_SENTINEL_FILL, REPLAY_REPORT_QUIET_MS } from "@/features/terminal/constants/terminalConfig";
 import { resetReconnectState, recoveryBusy } from "@/features/terminal/lib/reconnectState";
 import { createWriteBatcher } from "@/features/terminal/lib/termWriteBatcher";
 import { createGapFetch } from "@/features/terminal/lib/gapFetch";
@@ -144,6 +144,7 @@ function setupMacImeFix(term, container) {
   };
 }
 
+const LEADING_SENTINELS = new RegExp(`^${CAPS_SENTINEL}+`);
 const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 
 // SwiftKey capitalizes the first letter typed into the terminal whatever autocapitalize
@@ -155,10 +156,13 @@ function setupAndroidCapsFix(term) {
   const compHelper = term?._core?._compositionHelper;
   if (!isAndroid() || !textarea) return () => {};
   const ensure = () => {
-    if (textarea.value !== "" || compHelper?._isComposing) return;
-    textarea.value = CAPS_SENTINEL;
-    textarea.setSelectionRange(CAPS_SENTINEL.length, CAPS_SENTINEL.length);
+    if (compHelper?._isComposing) return;
+    const v = textarea.value;
+    if (v.length >= CAPS_SENTINEL_FILL.length || v.split(CAPS_SENTINEL).join("") !== "") return;
+    textarea.value = CAPS_SENTINEL_FILL;
+    textarea.setSelectionRange(CAPS_SENTINEL_FILL.length, CAPS_SENTINEL_FILL.length);
   };
+  // xterm empties the field inside its own handler, so refill on the next turn
   const later = () => setTimeout(ensure, 0);
   const events = ["focus", "keydown", "keyup", "input", "compositionend"];
   events.forEach((ev) => textarea.addEventListener(ev, later));
@@ -290,6 +294,10 @@ export function useXTerm({ bus: propBus, sessionId, theme, terminalTheme, isVisi
   const joinClaimedRef = useRef(false);
   const hardRejoinRef = useRef(null);
   const [joining, setJoining] = useState(false);
+  const reportQuietUntilRef = useRef(0);
+  useEffect(() => {
+    if (!joining) reportQuietUntilRef.current = Date.now() + REPLAY_REPORT_QUIET_MS;
+  }, [joining]);
   const joinQueueRef = useRef([]);
   const joinGenRef = useRef(0);
   const scrollDisposeRef = useRef(null);
@@ -739,9 +747,10 @@ export function useXTerm({ bus: propBus, sessionId, theme, terminalTheme, isVisi
       inputHandlerRef.current = termRef.current.onData((raw) => {
         // The Android caps sentinel can lead a chunk when a keyboard resends the whole
         // field. A lone one is a real Ctrl+A (hardware key or the key bar) and goes through.
-        const data = raw.length > 1 && raw.startsWith(CAPS_SENTINEL) ? raw.slice(CAPS_SENTINEL.length) : raw;
+        const body = raw.replace(LEADING_SENTINELS, "");
+        const data = body && body !== raw ? body : raw;
         // Drop automated terminal reports (DA1/DA2/CPR) triggered by replaying historical output
-        if ((joiningRef.current || historyFetchingRef.current) && isTerminalReport(data)) return;
+        if ((joiningRef.current || historyFetchingRef.current || Date.now() < reportQuietUntilRef.current) && isTerminalReport(data)) return;
         if (hostBusy()) return; // host is updating — nothing can answer this keystroke
         if (isUserTyping(data)) onInput?.(sessionId);
         bus.emit("input", { sessionId, data });

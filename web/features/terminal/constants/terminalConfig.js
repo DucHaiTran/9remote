@@ -38,6 +38,10 @@ export const DRAG_HOLD_MS = 250;
 // it skips zero-width and no-break spaces too (tested on a phone), but not a control
 // character. Ctrl+A can't come from a soft keyboard, and Gboard/Samsung are unaffected.
 export const CAPS_SENTINEL = "\u0001";
+// Two of them: a Backspace on an empty line deletes one (and is passed on as a real
+// Backspace), the other keeps SwiftKey unshifted until the refill — with one, a held
+// Backspace emptied the field on every repeat and the keyboard flickered.
+export const CAPS_SENTINEL_FILL = CAPS_SENTINEL.repeat(2);
 // How many recently shown sessions the quick switcher keeps.
 export const RECENT_SESSIONS_MAX = 12;
 // Corner badge on a session icon while it runs inside a terminal multiplexer.
@@ -297,6 +301,11 @@ export const SWIPE_TAB = {
 export const isUserTyping = (d) => !!d && d.charCodeAt(0) !== 0x1b;
 
 // Escape response sequences emitted by xterm (must not leak to PTY).
+// Replayed history is drawn a frame or more after the join ends, and xterm answers the
+// queries in it (DA/CPR) then. Reports in this window after a join are dropped too, or
+// they land on the shell's line as "1;2c".
+export const REPLAY_REPORT_QUIET_MS = 1500;
+
 export const isTerminalReport = (d) => typeof d === "string" && (
   /^\x1b\[[?>=][0-9;]*c$/.test(d) ||
   /^\x1b\[[0-9]+;[0-9]+R$/.test(d) ||
@@ -307,6 +316,35 @@ export const isTerminalReport = (d) => typeof d === "string" && (
 export const MAC_KEY = { label: "⌘", key: "Meta", modifier: true };
 
 // Key pool for customizable terminal keyboard.
+// Phone key grid under the command box (Termux-style, 2×7). Arrows form an inverted T.
+// `hold` is what a long press sends instead (marked with a corner dot); `repeat` keys
+// fire again and again while held. Ids not in TERMINAL_KEY_POOL define themselves.
+export const TERMINAL_GRID_ROWS = [
+  [
+    { id: "esc", label: "ESC" },
+    { id: "ctrlC", hold: { key: "d", ctrl: true, label: "^D" } },
+    // Delete the word before the cursor (Ctrl+W, as in bash/zsh/readline); repeats while held.
+    { id: "delWord", label: "⌫WORD", key: "w", type: "ctrl", repeat: true },
+    { id: "slash", label: "/", key: "/", type: "key", hold: { key: "\\", label: "\\" } },
+    // Arrows are drawn as icons: the font's ← glyph renders smaller than ↑ ↓ →.
+    { id: "up", repeat: true, icon: "ArrowUp" },
+    { id: "del", label: "DEL", repeat: true },
+    { id: "pgup", label: "PGUP", repeat: true }
+  ],
+  [
+    { id: "tab", label: "TAB", hold: { key: "Tab", shift: true, label: "⇧TAB" } },
+    { id: "ctrl", label: "CTRL" },
+    { id: "opt", label: "ALT" },
+    { id: "left", repeat: true, icon: "ArrowLeft" },
+    { id: "down", repeat: true, icon: "ArrowDown" },
+    { id: "right", repeat: true, icon: "ArrowRight" },
+    { id: "pgdn", label: "PGDN", repeat: true }
+  ]
+];
+export const GRID_HOLD_MS = 450;
+export const GRID_REPEAT_DELAY_MS = 400;
+export const GRID_REPEAT_MS = 60;
+
 export const TERMINAL_KEY_POOL = [
   // Modifiers
   { id: "ctrl", label: "Ctrl", key: "Ctrl", type: "modifier" },
