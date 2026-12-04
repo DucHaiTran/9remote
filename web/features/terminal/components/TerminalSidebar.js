@@ -8,6 +8,7 @@ import {
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useFleetStore } from "@/shared/stores/fleetStore";
 import { connForSession, useAllSessionStatus } from "@/shared/transport/hostConn";
+import ConversationInfoLine from "./ConversationInfoLine";
 import { useI18n } from "@/shared/i18n";
 import { usePwaInstallStore } from "@/shared/stores/pwaInstallStore";
 import { vibrate } from "@/shared/utils/vibration";
@@ -394,6 +395,7 @@ function TerminalSidebar({
               Host {currentHost.label || "Local"}: {currentHost.version}
             </div>
           )}
+          <ConversationInfoLine bus={connForSession(ctxMenu.sessionId).bus} sessionId={ctxMenu.sessionId} />
           {/* Only a yellow terminal has something to mark read; typing/giving it a prompt
               does the same thing, this is the explicit door. First, amber: it clears the
               badge the user came here for. */}

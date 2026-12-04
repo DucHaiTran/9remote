@@ -23,6 +23,7 @@ import WorkspaceHeader from "@/features/terminal/components/WorkspaceHeader";
 import { openGitGraph } from "@/features/fileExplorer/lib/openGitGraph";
 import SessionAgentIcon from "@/features/terminal/components/SessionAgentIcon";
 import { isChatEngine, SWITCHABLE_STATES, switchSessionMode } from "@/features/terminal/lib/modeSwitch";
+import ConversationInfoLine from "@/features/terminal/components/ConversationInfoLine";
 import SessionMeta from "@/features/terminal/components/SessionMeta";
 import PromptDialog from "@/shared/components/ui/PromptDialog";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
@@ -487,6 +488,7 @@ export default function HostTree({
                             onClose={() => setSessMenu(null)}
                             items={[
                               host.version && { info: true, label: `Host ${host.label || "Local"}: ${host.version}` },
+                              { label: "conversationInfo", node: <ConversationInfoLine bus={busTag?.current} sessionId={s.id} /> },
                               // Same rule as the sidebar's context menu: only a finished terminal has a badge to clear.
                               st === "done" && {
                                 icon: Check,

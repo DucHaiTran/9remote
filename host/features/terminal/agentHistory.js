@@ -716,6 +716,15 @@ export function conversationTitle(agent, conversationId, cwd) {
   return row?.title || "";
 }
 
+/** A conversation's transcript size in bytes, from the folder's (cached) history list; 0 if not listed. */
+export async function conversationSize(agent, conversationId, cwd) {
+  if (!agent || !conversationId || !cwd) return 0;
+  const find = () => cache.get(cwd)?.rows.find((r) => r.agent === agent && r.sessionId === conversationId);
+  if (!find()) await listAgentSessions({ cwd });
+  if (!find()) await listAgentSessions({ cwd, fresh: true });
+  return find()?.size || 0;
+}
+
 const cache = new Map();
 
 export function clearHistoryCache() {

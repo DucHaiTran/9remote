@@ -20,6 +20,7 @@ import { agentTabsForWorkspace } from "@/features/browser/lib/agentTabsScope";
 import { useFleetStore } from "@/shared/stores/fleetStore";
 import { useNotificationStore } from "@/shared/stores/notificationStore";
 import { connForSession, connOf, useAllSessionStatus } from "@/shared/transport/hostConn";
+import ConversationInfoLine from "./ConversationInfoLine";
 import { useI18n } from "@/shared/i18n";
 import { useInputMode } from "@/shared/hooks/useInputMode";
 import { withHint } from "@/features/terminal/constants/shortcuts";
@@ -934,6 +935,7 @@ function TerminalHeader({
           className="fixed z-[60] menu-popover p-1 min-w-[140px] pop-in"
           style={{ left: tabMenuPos.left, top: tabMenuPos.top }}
         >
+          <ConversationInfoLine bus={connForSession(tabMenu.sessionId).bus} sessionId={tabMenu.sessionId} />
           {/* Only a yellow terminal has something to mark read; typing/giving it a prompt
               does the same thing, this is the explicit door. First, amber: it clears the
               badge the user came here for. */}
