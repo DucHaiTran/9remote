@@ -200,6 +200,8 @@ export default {
     deleteTitle: "حذف نشست",
     deleteMessage: "آیا مطمئن هستید که می‌خواهید \"{name}\" را حذف کنید؟",
     editName: "ویرایش نام",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "ترمینال جدید",
     options: "Options",
   },

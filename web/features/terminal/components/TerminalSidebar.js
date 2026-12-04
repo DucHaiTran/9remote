@@ -415,6 +415,14 @@ function TerminalSidebar({
           >
             <Pencil size={13} /> {t("sessions.editName")}
           </button>
+          {ctxAgent && busRef?.current && (
+            <button
+              onClick={() => { busRef.current?.emit("syncSessionNames", { sessionId: ctxMenu.sessionId }, () => {}); setCtxMenu(null); }}
+              className="w-full text-left px-2.5 py-1.5 text-xs text-text hover:bg-surface-2/80 rounded-[6px] flex items-center gap-2"
+            >
+              <RotateCw size={13} /> {t("sessions.syncNameFromChat")}
+            </button>
+          )}
           <div className="relative group/split">
             <button
               type="button"

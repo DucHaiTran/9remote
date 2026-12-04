@@ -149,21 +149,55 @@ function claudeEncode(cwd) {
 }
 const sha256 = (cwd) => crypto.createHash("sha256").update(cwd).digest("hex");
 
+// The newest names in a transcript's tail. Claude appends a custom-title record on every
+// /rename (and 9Remote's rename goes through /rename too) and ai-title records as it goes,
+// so a long chat's current name sits near the END — the head holds only its first one.
+function tailTitles(filePath) {
+  const size = fileSizeBytes(filePath);
+  const len = Math.min(size, HISTORY.TITLE_TAIL_BYTES);
+  if (!len) return { custom: "", ai: "" };
+  let text = "";
+  let fd;
+  try {
+    fd = fs.openSync(filePath, "r");
+    const buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len);
+    text = buf.toString("utf8");
+  } catch {
+    return { custom: "", ai: "" };
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  let custom = "";
+  let ai = "";
+  const lines = text.split("\n");
+  for (let i = lines.length - 1; i >= 0 && !custom; i--) {
+    const line = lines[i];
+    if (!line.includes("-title")) continue;
+    const rec = parseJson(line);
+    if (rec?.type === "custom-title") custom = cleanTitle(rec.customTitle);
+    else if (rec?.type === "ai-title" && !ai) ai = cleanTitle(rec.aiTitle);
+  }
+  return { custom, ai };
+}
+
 function parseClaude(filePath) {
   let title = "";
-  let custom = "";
+  let headCustom = "";
+  let headAi = "";
   for (const line of readLines(filePath, HISTORY.HEAD_LINES)) {
     const rec = parseJson(line);
     if (!rec) continue;
-    if (rec.type === "custom-title") custom = cleanTitle(rec.customTitle);
-    else if (rec.type === "ai-title" && !custom) custom = cleanTitle(rec.aiTitle);
+    if (rec.type === "custom-title") headCustom = cleanTitle(rec.customTitle);
+    else if (rec.type === "ai-title" && !headAi) headAi = cleanTitle(rec.aiTitle);
     else if (rec.type === "user" && !title && rec.isMeta !== true) {
       const text = contentText(rec.message?.content).trim();
       if (!isInjectedTurn(text)) title = cleanTitle(text);
     }
-    if (custom) break;
   }
-  return { sessionId: path.basename(filePath, ".jsonl"), title: custom || title };
+  // A name the user gave beats one Claude made up; the newest of each beats older ones.
+  const tail = tailTitles(filePath);
+  return { sessionId: path.basename(filePath, ".jsonl"), title: tail.custom || headCustom || tail.ai || headAi || title };
 }
 
 function parseDroid(filePath) {

@@ -200,6 +200,8 @@ export default {
     deleteTitle: "세션 삭제",
     deleteMessage: "정말로 \"{name}\"을(를) 삭제하시겠습니까?",
     editName: "이름 편집",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "새 터미널",
     options: "Options",
   },

@@ -316,6 +316,8 @@ export default {
     deleteTitle: "Delete Session",
     deleteMessage: "Are you sure you want to delete \"{name}\"?",
     editName: "Edit name",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     sessionActions: "Session actions",
     maximize: "Maximize",
     restoreSplit: "Restore split",

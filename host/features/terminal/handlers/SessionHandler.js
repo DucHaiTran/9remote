@@ -436,6 +436,29 @@ export function setupSessionHandlers(socket, io, sessions, workspaces, sessionWo
     callback?.({ success: true, sessions: matchLiveSessions(found, liveHistoryRows(sessions)), truncated });
   });
 
+  // "Name from conversation": this tab follows its conversation's name again (a hand-
+  // given name is dropped), and takes it now. `all` does it for every tab running an agent.
+  socket.on("syncSessionNames", async ({ sessionId = null, all = false } = {}, callback) => {
+    const ids = all ? [...sessions.keys()] : [sessionId];
+    for (const id of ids) {
+      const session = sessions.get(id);
+      if (!session) continue;
+      if (all && !getConversation(id) && !getSessionAgent(id) && !globalAiManager.getSession(id)) continue;
+      session.autoNamed = true;
+    }
+    // Re-read each folder's conversations: the cached list can be 30 s behind a /rename.
+    const fresh = new Set();
+    for (const id of ids) {
+      const session = sessions.get(id);
+      if (!session?.autoNamed) continue;
+      const cwd = session.cwd || session.workspacePath;
+      if (cwd && !fresh.has(cwd)) { fresh.add(cwd); await listAgentSessions({ cwd, fresh: true }).catch(() => {}); }
+      await nameOneSession(io, sessions, id);
+    }
+    saveSessionMetadata(sessions);
+    callback?.({ success: true });
+  });
+
   // Claim conversation immediately on resume rather than waiting for first CLI hook.
   socket.on("claimAgentSession", ({ sessionId, agent, conversationId } = {}, callback) => {
     claimResumedConversation(sessionId, { agent, sessionId: conversationId });

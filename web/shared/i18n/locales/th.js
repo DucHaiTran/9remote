@@ -200,6 +200,8 @@ export default {
     deleteTitle: "ลบเซสชัน",
     deleteMessage: "คุณแน่ใจหรือไม่ว่าต้องการลบ \"{name}\"?",
     editName: "แก้ไขชื่อ",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "เทอร์มินัลใหม่",
     options: "Options",
   },

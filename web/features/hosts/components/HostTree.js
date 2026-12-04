@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useTreeCollapse, TREE_ROOT } from "@/features/hosts/lib/treeCollapse";
 import {
-  Check, Download, EyeOff, GripVertical, Image, Loader2, MoreHorizontal, Pencil, Plus, Trash2, X
+  Check, Download, EyeOff, GripVertical, Image, Loader2, MoreHorizontal, Pencil, Plus, RotateCw, Trash2, X
 } from "@/shared/components/ui/Icon";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
@@ -273,6 +273,7 @@ export default function HostTree({
         meta={connecting ? <Loader2 size={12} className="animate-spin text-text-subtle" /> : null}
         hostUpdating={!!host.updating}
         version={host.version || null}
+        onSyncNames={actionable && busTag?.current ? () => busTag.current?.emit("syncSessionNames", { all: true }, () => {}) : null}
         onOpenRemote={online && host.remoteAvailable && onOpenRemoteHost ? () => onOpenRemoteHost(host.key) : null}
         onOpenMobile={online && host.mobileAvailable && onOpenMobileHost && !host.updating ? () => onOpenMobileHost(host.key) : null}
         onToggleCollapse={expandable ? () => {
@@ -496,6 +497,12 @@ export default function HostTree({
                                 icon: Pencil,
                                 label: t("sessions.editName"),
                                 onClick: () => setSessRename({ id: s.id, value: s.name || "" })
+                              },
+                              // The tab takes its conversation's name again and follows it from here.
+                              (agentBySession?.[s.id] ?? s.agent ?? host.statusMap?.[s.id]?.tool) && busTag?.current && {
+                                icon: RotateCw,
+                                label: t("sessions.syncNameFromChat"),
+                                onClick: () => busTag.current?.emit("syncSessionNames", { sessionId: s.id }, () => {})
                               },
                               actions.backgroundSession && {
                                 icon: Image,

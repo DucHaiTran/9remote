@@ -200,6 +200,8 @@ export default {
     deleteTitle: "सत्र हटाएँ",
     deleteMessage: "क्या आप वाकई \"{name}\" को हटाना चाहते हैं?",
     editName: "नाम संपादित करें",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "नया टर्मिनल",
     options: "Options",
   },

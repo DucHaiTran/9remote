@@ -200,6 +200,8 @@ export default {
     deleteTitle: "حذف الجلسة",
     deleteMessage: "هل أنت متأكد أنك تريد حذف \"{name}\"؟",
     editName: "تعديل الاسم",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "طرفية جديدة",
     options: "Options",
   },

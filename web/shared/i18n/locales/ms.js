@@ -200,6 +200,8 @@ export default {
     deleteTitle: "Padam Sesi",
     deleteMessage: "Adakah anda pasti mahu memadam \"{name}\"?",
     editName: "Sunting nama",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "Terminal baharu",
     options: "Options",
   },

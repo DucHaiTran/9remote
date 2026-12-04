@@ -200,6 +200,8 @@ export default {
     deleteTitle: "Sessie verwijderen",
     deleteMessage: "Weet u zeker dat u \"{name}\" wilt verwijderen?",
     editName: "Naam bewerken",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "Nieuwe terminal",
     options: "Options",
   },

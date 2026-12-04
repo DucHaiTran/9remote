@@ -200,6 +200,8 @@ export default {
     deleteTitle: "Sitzung löschen",
     deleteMessage: "Möchten Sie \"{name}\" wirklich löschen?",
     editName: "Namen bearbeiten",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "Neues Terminal",
     options: "Options",
   },

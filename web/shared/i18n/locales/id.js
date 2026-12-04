@@ -200,6 +200,8 @@ export default {
     deleteTitle: "Hapus Sesi",
     deleteMessage: "Apakah Anda yakin ingin menghapus \"{name}\"?",
     editName: "Ubah nama",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "Terminal baru",
     options: "Options",
   },

@@ -200,6 +200,8 @@ export default {
     deleteTitle: "Oturumu Sil",
     deleteMessage: "\"{name}\" oturumunu silmek istediğinizden emin misiniz?",
     editName: "Adı düzenle",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "Yeni terminal",
     options: "Options",
   },

@@ -200,6 +200,8 @@ export default {
     deleteTitle: "מחק הפעלה",
     deleteMessage: "האם אתה בטוח שברצונך למחוק \"{name}\"?",
     editName: "ערוך שם",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "טרמינל חדש",
     options: "Options",
   },

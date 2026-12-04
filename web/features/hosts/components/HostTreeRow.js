@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Folder, Globe, KeyRound, Loader2, Monitor, Pencil, Plug, Power, Smartphone, Trash2 } from "@/shared/components/ui/Icon";
+import { ChevronRight, Folder, Globe, KeyRound, Loader2, Monitor, Pencil, Plug, Power, RotateCw, Smartphone, Trash2 } from "@/shared/components/ui/Icon";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
 import PromptDialog from "@/shared/components/ui/PromptDialog";
@@ -42,6 +42,7 @@ export default function HostTreeRow({
   // Per-host update state: spinner while one runs.
   hostUpdating = false,
   version = null,              // the host's running version, captioned in its menu
+  onSyncNames = null,          // every agent tab takes its conversation's name again
   // Per-host feature doors — rendered only when the host reports the capability.
   onOpenRemote = null,
   onOpenMobile = null,
@@ -165,6 +166,10 @@ export default function HostTreeRow({
               onAddWorkspace && !hostUpdating && {
                 icon: Folder, label: t("workspaces.newWorkspace"),
                 onClick: () => onAddWorkspace()
+              },
+              onSyncNames && {
+                icon: RotateCw, label: t("sessions.syncAllNames"),
+                onClick: () => onSyncNames()
               },
               {
                 icon: KeyRound, label: t("hosts.addHost"),

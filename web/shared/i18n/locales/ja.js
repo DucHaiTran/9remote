@@ -200,6 +200,8 @@ export default {
     deleteTitle: "セッションを削除",
     deleteMessage: "\"{name}\" を削除してもよろしいですか？",
     editName: "名前を編集",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "新しいターミナル",
     options: "Options",
   },

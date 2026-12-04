@@ -90,6 +90,13 @@ export const COMMAND_LOG = {
   SAVE_DEBOUNCE_MS: 2000
 };
 
+// /rename → tab name (titleSync.js): how often open conversations are checked, and how
+// much of a transcript's end is read for its newest custom title.
+export const TITLE_SYNC = {
+  POLL_MS: 4000,
+  TAIL_BYTES: 512 * 1024
+};
+
 // Custom command keys (quickKeys.js).
 export const QUICK_KEYS = {
   MAX_KEYS: 300,
@@ -127,6 +134,8 @@ export const HISTORY = {
   CACHE_TTL_MS: 30 * 1000,
   // Claude Code cuts a project dir name at this length and appends a runtime-dependent hash.
   CLAUDE_DIR_NAME_MAX: 200,
+  // How much of a Claude transcript's end is read for its newest custom/ai title.
+  TITLE_TAIL_BYTES: 512 * 1024,
   // Global search budget: sync scan stops at whichever cap hits first.
   SEARCH_MIN_CHARS: 2,
   SEARCH_QUERY_MAX: 200,

@@ -219,6 +219,8 @@ export default {
     deleteTitle: "Xóa Session",
     deleteMessage: "Bạn có chắc muốn xóa \"{name}\"?",
     editName: "Sửa tên",
+    syncNameFromChat: "Lấy tên từ hội thoại",
+    syncAllNames: "Đồng bộ tên mọi session với hội thoại",
     maximize: "Phóng to",
     restoreSplit: "Chia màn hình",
     openAsUi: "Mở dạng giao diện",

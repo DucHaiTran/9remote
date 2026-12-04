@@ -200,6 +200,8 @@ export default {
     deleteTitle: "Видалити сесію",
     deleteMessage: "Ви впевнені, що хочете видалити \"{name}\"?",
     editName: "Редагувати назву",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "Новий термінал",
     options: "Options",
   },

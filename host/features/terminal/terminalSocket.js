@@ -23,13 +23,14 @@ import { touchWorking, touchOutput, startReaper, getStatuses, getStatus, getConv
 import { agentIdFromTitle } from "./agentCatalog.js";
 import { fgProbeSupported, probeForegrounds } from "./fgProbe.js";
 import { forgetSessionCommands } from "./commandLog.js";
+import { syncRenamedTitles } from "./titleSync.js";
 import { setSessionFg, onShellPrompt } from "./statusManager.js";
 import { resumeCommand } from "./agentHistory.js";
 import { engineFromAgent } from "./conversationModes.js";
 import { sendTerminalInput, CLEAR_LINE } from "./sessionMode.js";
 import { broadcast, activeProtocols } from "../../transport/broadcast.js";
 import { nextSeq, currentSeq, cacheChunk, clearSession as clearSeqSession } from "./seqStore.js";
-import { AUTO_NAME_DEBOUNCE_MS, OUTPUT_SLICE_BYTES, RESPAWN_RESUME_DELAY_MS, FG_PROBE } from "./constants.js";
+import { AUTO_NAME_DEBOUNCE_MS, OUTPUT_SLICE_BYTES, RESPAWN_RESUME_DELAY_MS, FG_PROBE, TITLE_SYNC } from "./constants.js";
 import { createLogger } from "../../lib/logger.js";
 
 const termLogger = createLogger("terminal");
@@ -431,6 +432,12 @@ export function setupTerminalSocket(io, apiKey) {
 
     // Clear stuck "working" entries (agent crashed / Stop hook never fired).
     startReaper((sessionId) => broadcast(io, "statusState", getStatuses()));
+    // /rename in Claude (TUI or chat pane) renames the tab: read off the transcript.
+    setInterval(() => {
+      const changed = syncRenamedTitles(sessions);
+      for (const { sessionId, name } of changed) broadcast(io, "session-renamed", { sessionId, name });
+      if (changed.length) saveSessionMetadata(sessions);
+    }, TITLE_SYNC.POLL_MS).unref?.();
     // Session icons follow what each terminal runs (agent / tmux / byobu), read off /proc.
     if (fgProbeSupported) {
       let probing = false;

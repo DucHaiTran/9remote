@@ -200,6 +200,8 @@ export default {
     deleteTitle: "删除会话",
     deleteMessage: "您确定要删除 \"{name}\" 吗？",
     editName: "编辑名称",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "新建终端",
     options: "Options",
   },

@@ -200,6 +200,8 @@ export default {
     deleteTitle: "Radera session",
     deleteMessage: "Är du säker på att du vill radera \"{name}\"?",
     editName: "Redigera namn",
+    syncNameFromChat: "Name from conversation",
+    syncAllNames: "Sync all names with conversations",
     newTerminal: "Ny terminal",
     options: "Options",
   },
