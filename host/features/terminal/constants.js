@@ -1,6 +1,18 @@
 // Daemon protocol/code version — bump when daemon behavior changes.
 export const DAEMON_VERSION = "78";
 
+// Swapping a terminal between CLI and chat UI: a CLI still holding the conversation when the
+// other side resumes it makes Claude start a COPY under a new id, so the swap waits it out.
+export const SESSION_MODE = Object.freeze({
+  HOLDER_POLL_MS: 150,
+  // Ctrl+C x2 again at this point: the first pair may only have cleared a typed prompt.
+  HOLDER_RETRY_MS: 1500,
+  HOLDER_TIMEOUT_MS: 5000,
+  // Grace for engines that do not register their live processes.
+  UI_FALLBACK_MS: 400,
+  EXIT_KEYS_SETTLE_MS: 300
+});
+
 // Staging directory for pasted/attached files before handing to CLI.
 export const UPLOAD_DIR = "/tmp/9remote-uploads";
 

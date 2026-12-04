@@ -1,6 +1,9 @@
 // Switching one terminal between the agent CLI running in it and the chat UI.
 // The host owns the switch: it knows the conversation and can move the daemon's AI
 // session, neither of which a client may decide on its own.
+import fs from "fs";
+import os from "os";
+import path from "path";
 import * as daemonClient from "./ptyDaemonClient.js";
 import { globalAiManager } from "../ai/aiManager.js";
 import { resumeCommand } from "./agentHistory.js";
@@ -11,6 +14,7 @@ import {
   getConversation, getSessionAgent, setSessionAgent, setConversationId
 } from "./statusManager.js";
 import { MODE, engineFromAgent } from "./conversationModes.js";
+import { SESSION_MODE } from "./constants.js";
 
 const logger = createLogger("sessionMode");
 // How long a CLI is given to exit before the other surface takes the conversation over:
@@ -24,6 +28,54 @@ const UI_ENGINES = new Set(["claude", "codex", "opencode", "antigravity", "omp",
 // Whose id a session carries when status has not recorded the surface yet: only the
 // chat engines resolve here, and claude is the one every host has.
 const FALLBACK_ENGINE = "claude";
+
+const HELD_ELSEWHERE = "This conversation is still open in another Claude process — close it, then switch again";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Every live Claude CLI registers <config>/sessions/<pid>.json naming the conversation it holds.
+const claudeSessionsDir = () => path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "sessions");
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
+}
+
+function claudeHolderAlive(convId) {
+  const dir = claudeSessionsDir();
+  if (!fs.existsSync(dir)) return false;
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.endsWith(".json")) continue;
+    let rec = null;
+    try { rec = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")); } catch { continue; }
+    if (rec?.sessionId === convId && rec.pid && isAlive(rec.pid)) return true;
+  }
+  return false;
+}
+
+// True once no CLI holds the conversation. Only Claude registers its holders; other engines
+// get the old fixed grace. `retryExit` re-sends the exit keys once, midway.
+async function waitConversationFree(conv, engine, fallbackMs, retryExit) {
+  if (!conv?.id || engine !== "claude") {
+    await sleep(fallbackMs);
+    return true;
+  }
+  const start = Date.now();
+  let retried = false;
+  while (claudeHolderAlive(conv.id)) {
+    const elapsed = Date.now() - start;
+    if (elapsed >= SESSION_MODE.HOLDER_TIMEOUT_MS) return false;
+    if (retryExit && !retried && elapsed >= SESSION_MODE.HOLDER_RETRY_MS) {
+      retried = true;
+      retryExit();
+    }
+    await sleep(SESSION_MODE.HOLDER_POLL_MS);
+  }
+  return true;
+}
 
 // Clear line sequence: Esc on Windows (cmd/powershell), Ctrl+E + Ctrl+U on Unix
 export const CLEAR_LINE = process.platform === "win32" ? "\x1b" : "\x05\x15";
@@ -56,16 +108,20 @@ export async function setSessionMode(sessionId, mode, { sessions, io } = {}) {
   }
 
   logger.info(`session ${sessionId}: ${mode} ← ${conv?.agent || session.agent} ${conv?.id || "fresh"}`);
+  // Into the UI: the TUI must be gone before the chat resumes, or Claude forks a copy.
+  if (mode === MODE.UI && !(await enterUi(sessionId, session, conv, current))) {
+    logger.warn(`session ${sessionId}: ${conv?.id} still held, staying in terminal`);
+    return { success: false, error: HELD_ELSEWHERE };
+  }
   // Set the surface first: it clears any conversation belonging to another CLI, and
   // the re-record below is what restores it — under the surface now running it.
   setSessionAgent(sessionId, agentId);
   session.agent = agentId;
 
-  if (mode === MODE.UI) {
-    enterUi(sessionId, session);
-    await new Promise((r) => setTimeout(r, 400));
-  } else {
-    leaveUi(sessionId, session, conv);
+  if (mode === MODE.TERMINAL && !(await leaveUi(sessionId, session, conv))) {
+    logger.warn(`session ${sessionId}: ${conv?.id} still held, resume line not typed`);
+    broadcast(io, "sessionAgentChanged", { sessionId, agent: agentId });
+    return { success: false, error: HELD_ELSEWHERE };
   }
 
   if (conv?.id) {
@@ -112,9 +168,10 @@ async function stopChatCli(sessionId) {
 
 // Terminal → chat UI. The TUI in the PTY holds the conversation the chat is about to
 // resume, so it exits first; the shell, the tab and the session itself all stay.
-function enterUi(sessionId, session) {
-  stopChatCli(sessionId);
+async function enterUi(sessionId, session, conv, engine) {
+  await stopChatCli(sessionId);
   if (exitTui(sessionId, session)) logger.debug(`session ${sessionId} → ui, TUI exiting`);
+  return waitConversationFree(conv, engine, SESSION_MODE.UI_FALLBACK_MS, () => exitTui(sessionId, session));
 }
 
 // Double-quoted so spaces survive; escape what a double-quoted string still reads.
@@ -122,19 +179,22 @@ function shellQuote(p) {
   return `"${p.replace(/(["\\$`])/g, "\\$1")}"`;
 }
 
-function leaveUi(sessionId, session, conv) {
+async function leaveUi(sessionId, session, conv) {
   // Leaving the UI would strand a CLI process on the host holding this conversation
   // while a second one resumes it.
   // Grab the chat's dir before its CLI dies: the resume line must run there, not
   // wherever the idle shell beneath happens to sit.
   const chatCwd = globalAiManager.getSession(sessionId)?.cwd || null;
-  stopChatCli(sessionId);
+  await stopChatCli(sessionId);
   const engine = engineFromAgent(conv?.agent || session.agent);
   const line = conv?.id
     ? resumeCommand(engine, conv.id, true)
     : (agentById(engine)?.cmd || engine);
-  if (!line) return;
+  if (!line) return true;
   exitTui(sessionId, session);
+  // The second exit key lands 200ms later; a line typed before it would be cancelled.
+  await sleep(SESSION_MODE.EXIT_KEYS_SETTLE_MS);
+  if (!(await waitConversationFree(conv, engine, CLI_EXIT_MS))) return false;
   // Align the shell with the chat's dir when the two drifted apart (chat in a
   // worktree, shell at the workspace root), then hand the conversation over.
   // ponytail: `&&` is a parse error in PowerShell 5, so Windows keeps the old
@@ -142,6 +202,7 @@ function leaveUi(sessionId, session, conv) {
   const needsCd = process.platform !== "win32" && chatCwd && session.cwd && chatCwd !== session.cwd;
   const full = needsCd ? `cd ${shellQuote(chatCwd)} && ${line}` : line;
   // Clear any leaked terminal responses or dirty chars on the prompt
-  setTimeout(() => sendTerminalInput(sessionId, session, `${CLEAR_LINE}${full}\r`), CLI_EXIT_MS);
+  sendTerminalInput(sessionId, session, `${CLEAR_LINE}${full}\r`);
   logger.debug(`session ${sessionId} → terminal (${engine} ${conv?.id || "fresh"})`);
+  return true;
 }
