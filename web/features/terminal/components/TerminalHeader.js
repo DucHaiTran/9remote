@@ -47,16 +47,11 @@ import {
   createSplit, separateSplit, swapSplit
 } from "@/features/terminal/lib/tabGroups";
 import { copyText } from "@/shared/utils/clipboard";
+import { SWITCHABLE_STATES, isChatEngine } from "@/features/terminal/lib/modeSwitch";
+export { SWITCHABLE_STATES, isChatEngine };
 
 const EMPTY_GROUPS = { groups: [] };
 
-// Engines a terminal can be swapped into the chat UI.
-const UI_SWITCHABLE_ENGINES = new Set(["claude", "codex", "opencode", "antigravity", "omp", "pi", "devin", "hermes"]);
-// A turn in flight owns the conversation: the host would have to move it out from under
-// a running CLI. Only a settled terminal (idle, or a finished turn) may switch.
-export const SWITCHABLE_STATES = new Set(["idle", "done"]);
-
-export const isChatEngine = (agentId) => !!agentId && UI_SWITCHABLE_ENGINES.has(agentId.endsWith("-ui") ? agentId.slice(0, -3) : agentId);
 
 function TerminalHeader({
   sessions = [],

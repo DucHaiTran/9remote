@@ -7,7 +7,9 @@ import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useFleetStore } from "@/shared/stores/fleetStore";
 import { useTheme } from "@/shared/theme/ThemeProvider";
 import { useI18n } from "@/shared/i18n";
-import { RefreshCw, Folder, History, ListChecks, Sparkles } from "@/shared/components/ui/Icon";
+import { RefreshCw, Folder, History, ListChecks, Sparkles, Terminal } from "@/shared/components/ui/Icon";
+import { SWITCHABLE_STATES, switchSessionMode } from "@/features/terminal/lib/modeSwitch";
+import { connForSession, useSessionStatus } from "@/shared/transport/hostConn";
 import { AiMessagesList } from "./AiMessagesList";
 import { Composer } from "./Composer";
 import { AiStatusBar } from "./AiStatusBar";
@@ -29,7 +31,6 @@ import { AiPaneScope } from "./PaneScope";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import { getEngineConfig } from "../registry";
 import { AI_FONT_SIZE_BOOST, AI_FONT_SIZE_BOOST_MOBILE, chatCanvasStyle, ENGINE_INFO } from "../constants";
-import { useSessionStatus } from "@/shared/transport/hostConn";
 import { dotClassName, statusVisual } from "@/shared/utils/statusVisual";
 import { STATUS_BAR_HEIGHT } from "@/shared/constants/layout";
 import { makePanePointerHandlers } from "@/shared/utils/paneActivation";
@@ -108,6 +109,8 @@ export const AiPaneView = memo(function AiPaneView({
   const setPermissionMode = useAiStore((s) => s.setPermissionMode);
 
   const sessionState = useSessionStatus(sessionId);
+  // This chat can go back to being its CLI in a terminal, between turns.
+  const canSwitchMode = !isTurnRunning && SWITCHABLE_STATES.has(sessionState);
 
   const terminalBackgroundOpacity = useTerminalStore((s) => s.terminalBackgroundOpacity);
   const customBackgrounds = useTerminalStore((s) => s.customBackgrounds);
@@ -348,6 +351,21 @@ export const AiPaneView = memo(function AiPaneView({
                   {changedCount > MAX_CHANGED_BADGE ? `${MAX_CHANGED_BADGE}+` : changedCount}
                 </span>
               )}
+            </button>
+          )}
+          {/* Same conversation, other surface: this chat as its CLI in a terminal. Only on a settled session. */}
+          {canSwitchMode && (
+            <button
+              onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              onTouchStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              onClick={(e) => {
+                e.stopPropagation(); vibrate();
+                switchSessionMode(connForSession(sessionId).bus, sessionId, `${engine}-ui`, (err) => alert(err || t("sessions.modeSwitchFailed")));
+              }}
+              className={OVERLAY_BTN_CLS}
+              title={t("sessions.openAsTerminal")}
+            >
+              <Terminal size={16} className={OVERLAY_ICON_SM} />
             </button>
           )}
           {/* Past conversations in this folder — resuming one swaps it into this pane. */}

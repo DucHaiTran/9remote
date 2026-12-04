@@ -6,14 +6,15 @@ import SelectionActionButton from "@/features/terminal/components/SelectionActio
 import { useWorkspaceChangedCount } from "@/features/terminal/hooks/useWorkspaceChangedCount";
 import { useXTerm } from "@/features/terminal/hooks/useXTerm";
 import { THEMES, resolveTerminalTheme } from "@/features/terminal/constants/themes";
-import { ChevronDown, Folder, Loader2, RefreshCw, ListChecks, Sparkles } from "@/shared/components/ui/Icon";
+import { ChevronDown, Folder, Loader2, RefreshCw, ListChecks, Sparkles, MessageSquare } from "@/shared/components/ui/Icon";
+import { isChatEngine, SWITCHABLE_STATES, switchSessionMode } from "@/features/terminal/lib/modeSwitch";
+import { connForSession, useSessionStatus } from "@/shared/transport/hostConn";
 import NotePanel from "@/features/terminal/components/NotePanel";
 import PaneStripButtons from "@/features/terminal/components/PaneStripButtons";
 import { vibrate } from "@/shared/utils/vibration";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useConnectionStore } from "@/shared/stores/connectionStore";
 import { useNotificationStore } from "@/shared/stores/notificationStore";
-import { useSessionStatus } from "@/shared/transport/hostConn";
 import { useI18n } from "@/shared/i18n";
 import { useTheme } from "@/shared/theme/ThemeProvider";
 import { dotClassName, statusVisual } from "@/shared/utils/statusVisual";
@@ -74,6 +75,9 @@ function TerminalPane({
   // keeps the legacy "use the workspace singleton" default.
   const activeBus = bus === undefined ? storeBus : bus;
   const paneCwd = useTerminalStore((s) => s.cwdBySession[sessionId]);
+  // An agent CLI running here can hand its conversation to the chat UI (and back).
+  const paneAgent = useTerminalStore((s) => s.agentBySession[sessionId]);
+  const canSwitchMode = isChatEngine(paneAgent) && !paneAgent.endsWith("-ui") && SWITCHABLE_STATES.has(sessionState);
   const terminalTheme = useTerminalStore((s) => s.terminalTheme);
   const terminalBackgroundOpacity = useTerminalStore((s) => s.terminalBackgroundOpacity);
   const customBackgrounds = useTerminalStore((s) => s.customBackgrounds);
@@ -428,6 +432,21 @@ function TerminalPane({
                   {badgeLabel}
                 </span>
               )}
+            </button>
+          )}
+          {/* Same conversation, other surface: this CLI as the chat UI. Only on a settled session. */}
+          {canSwitchMode && (
+            <button
+              onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              onTouchStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              onClick={(e) => {
+                e.stopPropagation(); vibrate();
+                switchSessionMode(connForSession(sessionId).bus, sessionId, paneAgent, (err) => alert(err || t("sessions.modeSwitchFailed")));
+              }}
+              className={OVERLAY_BTN_CLS}
+              title={t("sessions.openAsUi")}
+            >
+              <MessageSquare size={16} className={OVERLAY_ICON_SM} />
             </button>
           )}
           {/* Reopen what the AI showed here. Hiding the app closes the panel but not the

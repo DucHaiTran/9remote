@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useTreeCollapse, TREE_ROOT } from "@/features/hosts/lib/treeCollapse";
 import {
-  Check, Download, EyeOff, GripVertical, Image, Loader2, MoreHorizontal, Pencil, Plus, RotateCw, Trash2, X
+  Check, Download, EyeOff, GripVertical, Image, Loader2, MoreHorizontal, Pencil, Plus, RotateCw, Sparkles, Trash2, X
 } from "@/shared/components/ui/Icon";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
@@ -22,6 +22,7 @@ import { useTerminalStore } from "@/shared/stores/terminalStore";
 import WorkspaceHeader from "@/features/terminal/components/WorkspaceHeader";
 import { openGitGraph } from "@/features/fileExplorer/lib/openGitGraph";
 import SessionAgentIcon from "@/features/terminal/components/SessionAgentIcon";
+import { isChatEngine, SWITCHABLE_STATES, switchSessionMode } from "@/features/terminal/lib/modeSwitch";
 import SessionMeta from "@/features/terminal/components/SessionMeta";
 import PromptDialog from "@/shared/components/ui/PromptDialog";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
@@ -497,6 +498,12 @@ export default function HostTree({
                                 icon: Pencil,
                                 label: t("sessions.editName"),
                                 onClick: () => setSessRename({ id: s.id, value: s.name || "" })
+                              },
+                              // Same conversation, other surface: the CLI in a terminal ⇄ the chat UI.
+                              isChatEngine(agentBySession?.[s.id] ?? s.agent) && busTag?.current && SWITCHABLE_STATES.has(st) && {
+                                icon: Sparkles,
+                                label: (agentBySession?.[s.id] ?? s.agent)?.endsWith("-ui") ? t("sessions.openAsTerminal") : t("sessions.openAsUi"),
+                                onClick: () => switchSessionMode(busTag.current, s.id, agentBySession?.[s.id] ?? s.agent, (err) => alert(err || t("sessions.modeSwitchFailed")))
                               },
                               // The tab takes its conversation's name again and follows it from here.
                               (agentBySession?.[s.id] ?? s.agent ?? host.statusMap?.[s.id]?.tool) && busTag?.current && {
