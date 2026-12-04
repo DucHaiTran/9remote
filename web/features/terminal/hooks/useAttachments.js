@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
-import { MAX_ATTACHMENT_SIZE, MAX_ATTACHMENTS, CLIPBOARD_ATTACH_TIMEOUT } from "@/features/terminal/constants/terminalConfig";
+import { MAX_ATTACHMENT_SIZE, MAX_ATTACHMENTS, CLIPBOARD_ATTACH_TIMEOUT, CLIPBOARD_ATTACH_MS_PER_KB } from "@/features/terminal/constants/terminalConfig";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
 
@@ -42,13 +42,20 @@ export function useAttachments({ bus, sessionId }) {
   // the CLI reads it before the next overwrites the clipboard.
   // Resolves true only when the host says it wrote the file — a lost or refused
   // attachment must go back to the tray, not vanish with the cleared batch.
-  const sendOneAttachment = useCallback((att) => new Promise((resolve) => {
+  // `onLate(att)` runs when the host's yes arrives after the wait gave up: it did land, so
+  // the caller takes it back out of the tray it was returned to.
+  const sendOneAttachment = useCallback((att, { onLate = null } = {}) => new Promise((resolve) => {
     let done = false;
     const finish = (landed) => { if (!done) { done = true; resolve(Boolean(landed)); } };
     if (!bus) return finish(false); // no bus (foreign pane still connecting) — keep it staged
     bus.emit("clipboard-attach", { sessionId, filename: att.name, type: att.type, content: att.content },
-      (res) => finish(res?.success !== false));
-    setTimeout(() => finish(false), CLIPBOARD_ATTACH_TIMEOUT);
+      (res) => {
+        const ok = res?.success !== false;
+        if (done && ok) onLate?.(att);
+        finish(ok);
+      });
+    const kb = (att.content?.length || 0) / 1024;
+    setTimeout(() => finish(false), CLIPBOARD_ATTACH_TIMEOUT + kb * CLIPBOARD_ATTACH_MS_PER_KB);
   }), [bus, sessionId]);
 
   const handleFileUpload = useCallback(async (event) => {

@@ -105,7 +105,11 @@ export const HISTORY_FETCH = {
 
 export const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 5;
-export const CLIPBOARD_ATTACH_TIMEOUT = 3000;
+// Wait for the host to take an attachment: a base, plus time for the bytes themselves —
+// a 600 KB screenshot over a tunnel, then the host's clipboard write, took longer than a
+// flat 3 s and was put back in the tray although it had arrived.
+export const CLIPBOARD_ATTACH_TIMEOUT = 6000;
+export const CLIPBOARD_ATTACH_MS_PER_KB = 15;
 export const CLIPBOARD_ATTACH_GAP = 150;
 export const INPUT_ENTER_DELAY = 100;
 export const INPUT_MAX_HEIGHT_MOBILE = 101;

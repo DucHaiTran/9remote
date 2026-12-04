@@ -398,8 +398,16 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
     const pending = attachments;
     if (pending.length) setAttachments([]);
     const failedAtts = [];
+    // An attachment the host took after the wait gave up leaves the tray again.
+    const onLate = (att) => {
+      setAttachments((prev) => {
+        const next = prev.filter((a) => a.id !== att.id);
+        if (!next.length) setSendFailed(false);
+        return next;
+      });
+    };
     for (const att of pending) {
-      if (!await sendOneAttachment(att)) failedAtts.push(att);
+      if (!await sendOneAttachment(att, { onLate })) failedAtts.push(att);
       await new Promise((r) => setTimeout(r, CLIPBOARD_ATTACH_GAP));
     }
     if (failedAtts.length) {
