@@ -8,6 +8,7 @@ import { useI18n } from "@/shared/i18n";
 import { agentIconUrl, AGENT_ICON_CLS } from "@/features/terminal/constants/agentCli";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import ConfirmDialog from "./ConfirmDialog";
+import { formatMegabytes } from "@/shared/utils/formatters";
 
 function relativeAge(ms, t) {
   const mins = Math.round((Date.now() - ms) / 60000);
@@ -15,13 +16,6 @@ function relativeAge(ms, t) {
   const hours = Math.round(mins / 60);
   if (hours < 24) return t("agentHistory.hoursAgo", { n: hours });
   return t("agentHistory.daysAgo", { n: Math.round(hours / 24) });
-}
-
-function formatBytes(bytes) {
-  if (!bytes || bytes <= 0) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 const ESCAPE_RE = /[.*+?^${}()|[\]\\]/g;
@@ -326,7 +320,7 @@ export default function AgentHistoryModal({
                       {row.size > 0 && (
                         <>
                           <span>•</span>
-                          <span className="tabular-nums font-mono text-[10px] opacity-75">{formatBytes(row.size)}</span>
+                          <span className="tabular-nums font-mono text-[10px] opacity-75">{formatMegabytes(row.size)}</span>
                         </>
                       )}
                     </div>

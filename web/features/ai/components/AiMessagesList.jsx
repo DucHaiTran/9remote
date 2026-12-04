@@ -18,6 +18,7 @@ import { OPEN_SESSION_EVENT } from "@/features/terminal/constants/terminalConfig
 import { shortenHomePath } from "@/features/terminal/lib/workspaceGrouping";
 import { PAGE_BUDGET_BYTES, MAX_MOUNTED_BYTES, MAX_AUTO_PAGES, windowTop, opensMidTurn } from "../lib/messageWindow";
 import { anchorFrom, anchoredScrollTop, AT_BOTTOM_PX } from "../lib/scrollAnchor";
+import { formatMegabytes } from "@/shared/utils/formatters";
 
 const EMPTY_MESSAGES = [];
 
@@ -296,7 +297,10 @@ const AiEmptyState = memo(function AiEmptyState({ engine, engineMeta, workspaceP
                   <span className={`flex-1 min-w-0 truncate text-[11px] ${isOpen ? "text-text font-medium" : "text-text-muted"}`}>
                     {row.title || "Untitled conversation"}
                   </span>
-                  <span className="shrink-0 text-[10px] font-mono text-text-muted">{relativeAge(row.updatedAt)}</span>
+                  <span className="shrink-0 text-[10px] font-mono text-text-muted">
+                    {relativeAge(row.updatedAt)}
+                    {row.size > 0 && ` · ${formatMegabytes(row.size)}`}
+                  </span>
                 </button>
               );
             })}

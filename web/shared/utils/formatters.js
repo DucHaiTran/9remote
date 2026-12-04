@@ -37,3 +37,15 @@ export function maskApiKey(apiKey) {
   
   return `${prefix}${maskedPart}${suffix}`;
 }
+
+const BYTES_PER_MB = 1024 * 1024;
+// Below this a chat reads as "<0.1 MB" rather than a misleading "0.0 MB".
+const MB_MIN_SHOWN = 0.1;
+
+// A chat transcript's size, always in MB so rows compare at a glance; "" when unknown.
+export function formatMegabytes(bytes) {
+  if (!bytes || bytes <= 0) return "";
+  const mb = bytes / BYTES_PER_MB;
+  if (mb < MB_MIN_SHOWN) return `<${MB_MIN_SHOWN} MB`;
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}

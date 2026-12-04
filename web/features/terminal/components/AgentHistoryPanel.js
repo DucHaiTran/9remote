@@ -11,6 +11,7 @@ import { AGENT_HISTORY_MAX_HEIGHT } from "../constants/terminalConfig";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import AgentHistoryModal from "@/shared/components/ui/AgentHistoryModal";
+import { formatMegabytes } from "@/shared/utils/formatters";
 
 const SIDEBAR_HISTORY_LIMIT = 40;
 
@@ -198,6 +199,7 @@ export default function AgentHistoryPanel({
                         floats the delete button over it on hover with a backdrop. */}
                     <span className={`text-[10px] text-text-subtle flex-shrink-0 opacity-70 tabular-nums whitespace-nowrap ${asList ? "mr-1" : ""}`}>
                       {relativeAge(row.updatedAt, t)}
+                      {row.size > 0 && <span className="font-mono"> · {formatMegabytes(row.size)}</span>}
                     </span>
                   </button>
 
