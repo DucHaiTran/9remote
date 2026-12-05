@@ -145,15 +145,16 @@ export const SessionsModal = memo(function SessionsModal({
                   <span className={`truncate text-xs ${isOpen ? "text-text font-medium" : "text-text-muted"}`}>
                     {row.title || "Untitled conversation"}
                   </span>
-                  <SessionIdLine id={row.sessionId} />
+                  <SessionIdLine
+                    id={row.sessionId}
+                    at={row.updatedAt}
+                    meta={row.updatedAt ? <>
+                      {relativeAge(row.updatedAt)}
+                      {row.size > 0 && ` · ${formatMegabytes(row.size)}`}
+                      {row.cost > 0 && ` · ${formatUsd(row.cost)}`}
+                    </> : null}
+                  />
                 </span>
-                {row.updatedAt ? (
-                  <span className="shrink-0 text-[10px] font-mono text-text-subtle tabular-nums">
-                    {relativeAge(row.updatedAt)}
-                    {row.size > 0 && ` · ${formatMegabytes(row.size)}`}
-                    {row.cost > 0 && ` · ${formatUsd(row.cost)}`}
-                  </span>
-                ) : null}
               </div>
             );
           })

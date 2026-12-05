@@ -299,12 +299,15 @@ const AiEmptyState = memo(function AiEmptyState({ engine, engineMeta, workspaceP
                     <span className={`truncate text-[11px] ${isOpen ? "text-text font-medium" : "text-text-muted"}`}>
                       {row.title || "Untitled conversation"}
                     </span>
-                    <SessionIdLine id={row.sessionId} />
-                  </span>
-                  <span className="shrink-0 text-[10px] font-mono text-text-muted">
-                    {relativeAge(row.updatedAt)}
-                    {row.size > 0 && ` · ${formatMegabytes(row.size)}`}
-                    {row.cost > 0 && ` · ${formatUsd(row.cost)}`}
+                    <SessionIdLine
+                      id={row.sessionId}
+                      at={row.updatedAt}
+                      meta={<>
+                        {relativeAge(row.updatedAt)}
+                        {row.size > 0 && ` · ${formatMegabytes(row.size)}`}
+                        {row.cost > 0 && ` · ${formatUsd(row.cost)}`}
+                      </>}
+                    />
                   </span>
                 </button>
               );

@@ -188,7 +188,15 @@ export default function AgentHistoryPanel({
                       <span className={`truncate ${asList ? "text-sm" : "text-[11px]"}`} data-tip={title}>
                         {title}
                       </span>
-                      <SessionIdLine id={row.sessionId} />
+                      <SessionIdLine
+                        id={row.sessionId}
+                        at={row.updatedAt}
+                        meta={<>
+                          {relativeAge(row.updatedAt, t)}
+                          {row.size > 0 && ` · ${formatMegabytes(row.size)}`}
+                          {row.cost > 0 && ` · ${formatUsd(row.cost)}`}
+                        </>}
+                      />
                       {/* Worktree rows whisper their branch on a sub-line; main-checkout rows stay bare */}
                       {row.branch && row.branch !== "main" && row.branch !== "master" && (
                         <span className="flex items-center gap-0.5 min-w-0 text-[10px] leading-tight">
@@ -196,13 +204,6 @@ export default function AgentHistoryPanel({
                           <span className="truncate text-text-subtle">{row.branch}</span>
                         </span>
                       )}
-                    </span>
-                    {/* The time is the row's last in-flow item; the ExplorerRow door
-                        floats the delete button over it on hover with a backdrop. */}
-                    <span className={`text-[10px] text-text-subtle flex-shrink-0 opacity-70 tabular-nums whitespace-nowrap ${asList ? "mr-1" : ""}`}>
-                      {relativeAge(row.updatedAt, t)}
-                      {row.size > 0 && <span className="font-mono"> · {formatMegabytes(row.size)}</span>}
-                      {row.cost > 0 && <span className="font-mono"> · {formatUsd(row.cost)}</span>}
                     </span>
                   </button>
 

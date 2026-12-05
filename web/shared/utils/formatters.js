@@ -59,3 +59,13 @@ export function formatUsd(amount) {
   if (amount < USD_MIN_SHOWN) return `<$${USD_MIN_SHOWN}`;
   return `$${amount.toFixed(2)}`;
 }
+
+const pad2 = (n) => String(n).padStart(2, "0");
+
+// Exact local time of a moment: "16:56:37 04/12/2026" (HH:mm:ss dd/MM/yyyy); "" when unknown.
+export function formatDateTime(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+}

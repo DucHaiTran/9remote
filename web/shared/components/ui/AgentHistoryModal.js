@@ -291,7 +291,7 @@ export default function AgentHistoryModal({
                         </span>
                       )}
                     </div>
-                    <SessionIdLine id={row.sessionId} />
+                    <SessionIdLine id={row.sessionId} at={row.updatedAt} />
                     {row.snippet && (
                       <div className="mt-0.5 text-[11px] leading-snug text-text-subtle line-clamp-2">
                         {highlightQuery(row.snippet, activeQuery)}
