@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState, useEffect, useMemo, useCallback } from "react";
+import { memo, useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { History, Search, RefreshCw, Loader2 } from "@/shared/components/ui/Icon";
 import { vibrate } from "@/shared/utils/vibration";
 import { useLiveSessionIds } from "@/shared/transport/hostConn";
@@ -25,9 +25,21 @@ export const SessionsModal = memo(function SessionsModal({
   engine = "claude",
   workspacePath = "",
   bus = null,
+  currentSessionId = null,
   onClose,
   onResume
 }) {
+  // The conversation this tab is on, asked of the host: only it knows the CLI's id.
+  const [currentConvId, setCurrentConvId] = useState(null);
+  const currentRowRef = useRef(null);
+  useEffect(() => {
+    if (!bus?.emit || !currentSessionId) return;
+    let live = true;
+    bus.emit("getSessionConversationInfo", { sessionId: currentSessionId }, (res) => {
+      if (live && res?.success && res.conversationId) setCurrentConvId(res.conversationId);
+    });
+    return () => { live = false; };
+  }, [bus, currentSessionId]);
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -58,6 +70,14 @@ export const SessionsModal = memo(function SessionsModal({
       .filter((s) => !engine || s.agent === engine)
       .filter((s) => !q || (s.title || "").toLowerCase().includes(q) || (s.sessionId || "").toLowerCase().includes(q));
   }, [sessions, engine, query]);
+
+  const isCurrentRow = (row) =>
+    (currentConvId && row.sessionId === currentConvId) || (currentSessionId && row.openSessionId === currentSessionId);
+
+  // Bring this tab's row into view once the list is in.
+  useEffect(() => {
+    if (!loading) currentRowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [loading, currentConvId, filtered]);
 
   const handlePick = (row) => {
     vibrate();
@@ -116,11 +136,17 @@ export const SessionsModal = memo(function SessionsModal({
             // open a second copy of one conversation, so the row marks it and picks
             // that terminal instead.
             const isOpen = !!row.openSessionId && liveSessionIds.has(row.openSessionId);
+            const isCurrent = isCurrentRow(row);
             return (
               <div
                 key={`${row.agent}:${row.sessionId}`}
+                ref={isCurrent ? currentRowRef : undefined}
                 onClick={() => {
                   vibrate();
+                  if (isCurrent) {
+                    onClose?.();
+                    return;
+                  }
                   if (isOpen) {
                     window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail: { sessionId: row.openSessionId } }));
                     onClose?.();
@@ -128,8 +154,9 @@ export const SessionsModal = memo(function SessionsModal({
                   }
                   handlePick(row);
                 }}
-                className="modal-row"
+                className={`modal-row ${isCurrent ? "modal-row-active" : ""}`}
                 title={row.sessionId}
+                aria-current={isCurrent ? "true" : undefined}
               >
                 {/* The CLI's own mark, the one thing that tells Claude from Codex at a
                     glance. The session id it replaced was a 36-char string nobody picks by. */}
@@ -142,8 +169,15 @@ export const SessionsModal = memo(function SessionsModal({
                 {/* Already running reads as the brighter row, same as the sidebar's
                     history — no badge, no colour, the contrast says it. */}
                 <span className="flex-1 min-w-0 flex flex-col">
-                  <span className={`truncate text-xs ${isOpen ? "text-text font-medium" : "text-text-muted"}`}>
-                    {row.title || "Untitled conversation"}
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span className={`truncate text-xs ${isOpen || isCurrent ? "text-text font-medium" : "text-text-muted"}`}>
+                      {row.title || "Untitled conversation"}
+                    </span>
+                    {isCurrent && (
+                      <span className="shrink-0 px-1.5 rounded-full text-[9px] font-semibold uppercase tracking-wide text-brand-500 bg-brand-500/15">
+                        This tab
+                      </span>
+                    )}
                   </span>
                   <SessionIdLine
                     id={row.sessionId}

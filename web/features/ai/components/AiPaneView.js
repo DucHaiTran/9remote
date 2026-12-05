@@ -7,7 +7,7 @@ import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useFleetStore } from "@/shared/stores/fleetStore";
 import { useTheme } from "@/shared/theme/ThemeProvider";
 import { useI18n } from "@/shared/i18n";
-import { RefreshCw, Folder, History, ListChecks, Sparkles, Terminal } from "@/shared/components/ui/Icon";
+import { RefreshCw, Folder, History, ListChecks, ListTree, Sparkles, Terminal } from "@/shared/components/ui/Icon";
 import { SWITCHABLE_STATES, switchSessionMode } from "@/features/terminal/lib/modeSwitch";
 import { connForSession, useSessionStatus } from "@/shared/transport/hostConn";
 import { AiMessagesList } from "./AiMessagesList";
@@ -22,6 +22,7 @@ import { ModeModal } from "./modals/ModeModal";
 import { DoctorModal } from "./modals/DoctorModal";
 import { TasksModal } from "./modals/TasksModal";
 import { RewindModal } from "./modals/RewindModal";
+import { PromptOutlineModal } from "./PromptOutline";
 import { AiPermissionCard } from "./cards/AiPermissionCard";
 import { AiBlockedCard } from "./cards/AiBlockedCard";
 import { AiQuestionCard } from "./cards/AiQuestionCard";
@@ -30,7 +31,7 @@ import { AiAgentStrip } from "./AiAgentStrip";
 import { AiPaneScope } from "./PaneScope";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import { getEngineConfig } from "../registry";
-import { AI_FONT_SIZE_BOOST, AI_FONT_SIZE_BOOST_MOBILE, chatCanvasStyle, ENGINE_INFO } from "../constants";
+import { AI_FONT_SIZE_BOOST, AI_FONT_SIZE_BOOST_MOBILE, chatCanvasStyle, ENGINE_INFO, PROMPT_OUTLINE } from "../constants";
 import { dotClassName, statusVisual } from "@/shared/utils/statusVisual";
 import { STATUS_BAR_HEIGHT } from "@/shared/constants/layout";
 import { makePanePointerHandlers } from "@/shared/utils/paneActivation";
@@ -107,6 +108,12 @@ export const AiPaneView = memo(function AiPaneView({
   const metadata = useAiStore((s) => s.bySession[sessionId]?.metadata) || DEFAULT_METADATA;
   const tasks = useAiStore((s) => s.bySession[sessionId]?.tasks) || EMPTY_TASKS;
   const hasMessages = useAiStore((s) => (s.bySession[sessionId]?.messages?.length || 0) > 0);
+  // Prompts in the whole conversation, reported by the list (it joins the host's list with the loaded tail).
+  const [promptCount, setPromptCount] = useState(0);
+
+  // Prompt outline: a cluster button that lists every prompt and jumps to the one picked.
+  const outlineApiRef = useRef(null);
+  const showOutlineButton = promptCount >= PROMPT_OUTLINE.MIN_PROMPTS;
   const setPermissionMode = useAiStore((s) => s.setPermissionMode);
 
   const sessionState = useSessionStatus(sessionId);
@@ -381,6 +388,18 @@ export const AiPaneView = memo(function AiPaneView({
               <History size={16} className={OVERLAY_ICON_SM} />
             </button>
           )}
+          {/* Every prompt of this chat; picking one scrolls to it. */}
+          {showOutlineButton && (
+            <button
+              onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              onTouchStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              onClick={(e) => { e.stopPropagation(); vibrate(); setActiveModal("outline"); }}
+              className={OVERLAY_BTN_CLS}
+              title={t("sessions.promptOutline")}
+            >
+              <ListTree size={16} className={OVERLAY_ICON_SM} />
+            </button>
+          )}
           {/* Reopen what this chat showed. Hiding the app closes the panel but not the
               stack, so this is the way back to it. */}
           {onOpenArtifact && artifacts?.length > 0 && (
@@ -428,6 +447,8 @@ export const AiPaneView = memo(function AiPaneView({
         synced={synced}
         hydrateFailed={hydrateFailed}
         onReload={reload}
+        outlineApiRef={outlineApiRef}
+        onOutlineCount={setPromptCount}
       />
 
       {/* Pinned blocked-action card: engines that cannot hold a gate (codex, antigravity) get a mode escalation */}
@@ -536,6 +557,7 @@ export const AiPaneView = memo(function AiPaneView({
           bus={bus}
           engine={engine}
           workspacePath={workspacePath}
+          currentSessionId={sessionId}
           onClose={() => setActiveModal(null)}
           onResume={handleResumeSession}
         />
@@ -571,6 +593,15 @@ export const AiPaneView = memo(function AiPaneView({
       {activeModal === "tasks" && (
         <TasksModal
           tasks={tasks}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "outline" && (
+        <PromptOutlineModal
+          entries={outlineApiRef.current?.entries || []}
+          activeId={outlineApiRef.current?.activeId}
+          onJump={(id) => outlineApiRef.current?.jump(id)}
           onClose={() => setActiveModal(null)}
         />
       )}

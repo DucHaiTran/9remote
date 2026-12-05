@@ -6,7 +6,8 @@ import { useConnectionStore } from "@/shared/stores/connectionStore";
 import { useLiveSessionIds } from "@/shared/transport/hostConn";
 import { MessageBubble } from "./MessageBubble";
 import { AiTurn } from "./AiTurn";
-import { ENGINE_INFO, STARTER_PROMPTS, RECENT_IMAGE_TURNS } from "../constants";
+import { ENGINE_INFO, STARTER_PROMPTS, RECENT_IMAGE_TURNS, PROMPT_OUTLINE } from "../constants";
+import { promptEntries, mergeOutline } from "../lib/promptOutline";
 import { ArrowDown, Check, Loader2, Pencil, History } from "@/shared/components/ui/Icon";
 import { describeLive, estimateTurnTokens, countTurnChanges, formatTokens } from "../lib/liveStatus";
 import { vibrate } from "@/shared/utils/vibration";
@@ -16,12 +17,14 @@ import { agentIconUrl, AGENT_ICON_CLS } from "@/features/terminal/constants/agen
 import { useWorkspaceGit } from "@/features/terminal/hooks/useWorkspaceGit";
 import { OPEN_SESSION_EVENT } from "@/features/terminal/constants/terminalConfig";
 import { shortenHomePath } from "@/features/terminal/lib/workspaceGrouping";
-import { PAGE_BUDGET_BYTES, MAX_MOUNTED_BYTES, MAX_AUTO_PAGES, windowTop, opensMidTurn } from "../lib/messageWindow";
+import { PAGE_BUDGET_BYTES, MAX_MOUNTED_BYTES, MAX_AUTO_PAGES, windowTop, opensMidTurn, estimateMessageBytes } from "../lib/messageWindow";
 import { anchorFrom, anchoredScrollTop, AT_BOTTOM_PX } from "../lib/scrollAnchor";
 import { formatMegabytes, formatUsd } from "@/shared/utils/formatters";
 import SessionIdLine from "@/shared/components/ui/SessionIdLine";
 
 const EMPTY_MESSAGES = [];
+// Ring on the prompt bubble an outline jump landed on.
+const JUMP_FLASH_CLS = ["ring-2", "ring-brand-500/60", "rounded-brand"];
 
 // Hold element directly: React reconciles by key so the node survives prepend.
 const measure = (el, node) => {
@@ -360,7 +363,9 @@ export const AiMessagesList = memo(function AiMessagesList({
   hydrating = false,
   synced = true,
   hydrateFailed = false,
-  onReload
+  onReload,
+  outlineApiRef = null,
+  onOutlineCount = null
 }) {
   const scrollRef = useRef(null);
   // Sentinel at top of window triggers paging on resize/paint in addition to scroll.
@@ -443,6 +448,98 @@ export const AiMessagesList = memo(function AiMessagesList({
     }
     return out;
   }, [messages]);
+
+  // Outline: every prompt of the conversation — the host's list from the transcript, joined
+  // with the loaded tail (a long agentic chat often loads one prompt) — and the one being read.
+  const [outlinePoints, setOutlinePoints] = useState([]);
+  const firstMessageId = messages[0]?.id ?? null;
+  useEffect(() => {
+    if (!synced || !onListRewindPoints) return;
+    let live = true;
+    onListRewindPoints().then((r) => { if (live) setOutlinePoints(r?.points || []); }).catch(() => {});
+    return () => { live = false; };
+  }, [sessionId, synced, firstMessageId, onListRewindPoints]);
+  const loadedPrompts = useMemo(() => promptEntries(messages), [messages]);
+  const prompts = useMemo(() => mergeOutline(outlinePoints, loadedPrompts), [outlinePoints, loadedPrompts]);
+  const promptsRef = useRef(prompts);
+  const pointsRef = useRef(outlinePoints);
+  useEffect(() => { promptsRef.current = prompts; pointsRef.current = outlinePoints; });
+  useEffect(() => { onOutlineCount?.(prompts.length); }, [prompts.length, onOutlineCount]);
+  const [activePromptId, setActivePromptId] = useState(null);
+  const pendingJumpRef = useRef(null);
+
+  const updateActivePrompt = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || el.clientHeight === 0) return;
+    const line = el.getBoundingClientRect().top + PROMPT_OUTLINE.READING_INSET_PX;
+    let id = null;
+    for (const node of el.querySelectorAll("[data-prompt-id]")) {
+      if (node.getBoundingClientRect().top > line) break;
+      id = node.dataset.promptId;
+    }
+    // Reading inside a turn whose prompt sits above the mounted window.
+    if (!id && hiddenCount > 0) {
+      for (let i = hiddenCount - 1; i >= 0; i--) {
+        if (messages[i].role === "user") { id = messages[i].id; break; }
+      }
+    }
+    setActivePromptId(id);
+  }, [hiddenCount, messages]);
+
+  const scrollToPromptNode = useCallback((id, behavior) => {
+    const el = scrollRef.current;
+    const node = el?.querySelector(`[data-prompt-id="${CSS.escape(id)}"]`);
+    if (!node) return false;
+    const top = node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - PROMPT_OUTLINE.READING_INSET_PX / 2;
+    isAtBottomRef.current = false;
+    el.scrollTo({ top: Math.max(0, top), behavior });
+    setActivePromptId(id);
+    const bubble = node.firstElementChild || node;
+    bubble.classList.add(...JUMP_FLASH_CLS);
+    setTimeout(() => bubble.classList.remove(...JUMP_FLASH_CLS), PROMPT_OUTLINE.JUMP_FLASH_MS);
+    return true;
+  }, []);
+
+  // An unloaded prompt is paged in from the host first; one loaded but above the mounted
+  // window is mounted (window widened to reach it); then it is scrolled to.
+  const jumpToPrompt = useCallback(async (id) => {
+    const storeMessages = () => useAiStore.getState().bySession[sessionId]?.messages || EMPTY_MESSAGES;
+    let targetId = id;
+    if (!promptsRef.current.find((p) => p.id === id)?.loaded) {
+      const pos = promptsRef.current.findIndex((p) => p.id === id);
+      if (pos < 0) return;
+      targetId = null;
+      for (let page = 0; page < PROMPT_OUTLINE.MAX_JUMP_PAGES; page++) {
+        const entry = mergeOutline(pointsRef.current, promptEntries(storeMessages()))[pos];
+        if (entry?.loaded) { targetId = entry.id; break; }
+        if (!(await onLoadOlder?.())) {
+          // A page already in flight answers false; one more try once it has landed.
+          await new Promise((r) => setTimeout(r, PROMPT_OUTLINE.JUMP_RETRY_MS));
+          if (!(await onLoadOlder?.())) break;
+        }
+      }
+      if (!targetId) return;
+    }
+    if (scrollToPromptNode(targetId, "smooth")) return;
+    const msgs = storeMessages();
+    const idx = msgs.findIndex((m) => m.id === targetId);
+    if (idx < 0) return;
+    let bytes = 0;
+    for (let i = idx; i < msgs.length; i++) bytes += estimateMessageBytes(msgs[i]);
+    pendingJumpRef.current = targetId;
+    isAtBottomRef.current = false;
+    setVisibleBytes((b) => Math.max(b, bytes + 1));
+    setTopId(targetId);
+  }, [sessionId, onLoadOlder, scrollToPromptNode]);
+
+  useLayoutEffect(() => {
+    const id = pendingJumpRef.current;
+    if (id && scrollToPromptNode(id, "auto")) pendingJumpRef.current = null;
+  }, [visibleBytes, topId, hiddenCount, scrollToPromptNode]);
+
+  useEffect(() => {
+    if (outlineApiRef) outlineApiRef.current = { jump: jumpToPrompt, activeId: activePromptId, entries: prompts };
+  });
 
   const turns = useMemo(() => {
     const out = [];
@@ -528,11 +625,18 @@ export const AiMessagesList = memo(function AiMessagesList({
       isAtBottomRef.current = atBottom;
       setShowScrollBottom(!atBottom && distanceToBottom > 140);
       lastScrollRef.current = { top: el.scrollTop, atBottom, key: structureKeyRef.current };
+      updateActivePrompt();
       if (el.scrollTop < LOAD_MORE_THRESHOLD_PX && (hiddenCount > 0 || hasOlder)) {
         handleLoadMore();
       }
     });
-  }, [handleLoadMore, hiddenCount, hasOlder]);
+  }, [handleLoadMore, hiddenCount, hasOlder, updateActivePrompt]);
+
+  // New prompts and rebuilt logs move the reading line without a scroll event.
+  useEffect(() => {
+    const raf = requestAnimationFrame(updateActivePrompt);
+    return () => cancelAnimationFrame(raf);
+  }, [prompts.length, hiddenCount, updateActivePrompt]);
 
   // IntersectionObserver triggers loadMore when sentinel enters threshold while not at bottom.
   useEffect(() => {
@@ -667,7 +771,7 @@ export const AiMessagesList = memo(function AiMessagesList({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="ai-conversation flex-1 min-h-0 overflow-y-auto px-3 @2xl:px-6 py-4 space-y-4 custom-scrollbar relative"
+        className={`ai-conversation flex-1 min-h-0 overflow-y-auto px-3 @2xl:px-6 py-4 space-y-4 custom-scrollbar relative `}
       >
         {(hiddenCount > 0 || hasOlder) && <div ref={sentinelRef} aria-hidden="true" className="h-px" />}
         {messages.length === 0 ? (
@@ -715,7 +819,7 @@ export const AiMessagesList = memo(function AiMessagesList({
                 );
               }
               return (
-                <div key={turn.key} ref={turnIdx === 0 ? slot0Ref : undefined}>
+                <div key={turn.key} ref={turnIdx === 0 ? slot0Ref : undefined} data-prompt-id={first.id}>
                   <MessageBubble
                     message={first}
                     engine={engine}

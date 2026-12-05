@@ -95,3 +95,15 @@ export const PROMPT_ECHO_TIMEOUT_MS = 3000;
 // Context meter in the status bar: fill at which it turns amber, then red (auto-compact nears).
 export const CONTEXT_FILL_WARN = 0.6;
 export const CONTEXT_FILL_DANGER = 0.85;
+
+// Prompt outline: a cluster button listing every prompt of the chat; picking one jumps there.
+export const PROMPT_OUTLINE = Object.freeze({
+  MIN_PROMPTS: 2,
+  PREVIEW_PROMPT_CHARS: 240,
+  PREVIEW_REPLY_CHARS: 200,
+  READING_INSET_PX: 16,
+  JUMP_FLASH_MS: 1200,
+  // Pages fetched at most to reach a prompt that is not loaded yet.
+  MAX_JUMP_PAGES: 60,
+  JUMP_RETRY_MS: 400
+});
