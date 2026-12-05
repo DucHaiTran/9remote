@@ -714,6 +714,7 @@ function TerminalWorkspace({
             modalHostKey={activeWsHostKey || "main"}
             modalShells={activeWsHostKey ? foreignShells : null}
             onResumeAgentSession={activeSessionForeign ? onResumeAgentSessionForeign : nav.handleResumeAgentSession}
+            onNewChat={handleNewChat}
             onBack={!isDesktop && !atStackBottom ? onBack : null}
             workspaces={workspaces}
             activeWorkspaceId={activeWorkspaceId}

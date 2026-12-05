@@ -6,12 +6,13 @@ import os from "os";
 import path from "path";
 import * as daemonClient from "./ptyDaemonClient.js";
 import { globalAiManager } from "../ai/aiManager.js";
-import { resumeCommand } from "./agentHistory.js";
+import { resumeCommand, deleteAgentSession } from "./agentHistory.js";
+import { findTranscript } from "../ai/claudeSessionFile.js";
 import { agentById } from "./agentCatalog.js";
 import { broadcast } from "../../transport/broadcast.js";
 import { createLogger } from "../../lib/logger.js";
 import {
-  getConversation, getSessionAgent, setSessionAgent, setConversationId
+  getConversation, getSessionAgent, setSessionAgent, setConversationId, clearConversation
 } from "./statusManager.js";
 import { MODE, engineFromAgent } from "./conversationModes.js";
 import { SESSION_MODE } from "./constants.js";
@@ -205,4 +206,33 @@ async function leaveUi(sessionId, session, conv) {
   sendTerminalInput(sessionId, session, `${CLEAR_LINE}${full}\r`);
   logger.debug(`session ${sessionId} → terminal (${engine} ${conv?.id || "fresh"})`);
   return true;
+}
+
+// "Delete history and close": the CLI holding the conversation exits first (a live one
+// would write the transcript straight back), then the transcript goes. A chat tab's own
+// CLI is stopped; a terminal's TUI gets the exit keys and its shell stays.
+export async function deleteSessionConversation(sessionId, { sessions } = {}) {
+  const session = sessions?.get(sessionId);
+  const ai = globalAiManager.getSession(sessionId);
+  if (!session && !ai) return { success: false, error: "Session not found" };
+  const conv = resolveConversation(sessionId);
+  const surface = getSessionAgent(sessionId) || session?.agent || conv?.agent || "";
+  const isUi = Boolean(ai) || surface.endsWith("-ui");
+  const engine = engineFromAgent(conv?.agent || surface) || null;
+  const cwd = ai?.cwd || session?.cwd || session?.workspacePath || null;
+
+  if (isUi) await stopChatCli(sessionId);
+  else exitTui(sessionId, session);
+  if (!conv?.id) return { success: true, deleted: false, ui: isUi };
+
+  await sleep(SESSION_MODE.EXIT_KEYS_SETTLE_MS);
+  const retry = isUi ? null : () => exitTui(sessionId, session);
+  if (!(await waitConversationFree(conv, engine, SESSION_MODE.UI_FALLBACK_MS, retry))) {
+    return { success: false, error: HELD_ELSEWHERE };
+  }
+  clearConversation(sessionId);
+  const knownPath = engine === "claude" ? findTranscript(conv.id) : null;
+  const deleted = engine ? await deleteAgentSession({ agent: engine, sessionId: conv.id, cwd, knownPath }) : false;
+  logger.info(`session ${sessionId}: deleted ${engine} conversation ${conv.id} (${deleted ? "removed" : "no file"})`);
+  return { success: true, deleted, ui: isUi };
 }

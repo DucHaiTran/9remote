@@ -8,7 +8,7 @@ const capsLogger = createLogger("terminal");
 import { detectAgentClis, agentRenameCommand, agentIdFromProcess } from "../agentCatalog.js";
 import { listAgentSessions, matchLiveSessions, conversationTitle, conversationSize, deleteAgentSession, searchAgentSessions } from "../agentHistory.js";
 import { getLiveConversations, forgetSession, claimResumedConversation, getConversation, getSessionAgent, setSessionAgent } from "../statusManager.js";
-import { setSessionMode, sendTerminalInput, CLEAR_LINE } from "../sessionMode.js";
+import { setSessionMode, sendTerminalInput, CLEAR_LINE, deleteSessionConversation } from "../sessionMode.js";
 import { engineFromAgent } from "../conversationModes.js";
 import { isCodespaces } from "../codespaceManager.js";
 import { broadcast } from "../../../transport/broadcast.js";
@@ -489,6 +489,17 @@ export function setupSessionHandlers(socket, io, sessions, workspaces, sessionWo
       callback?.(res);
     } catch (err) {
       capsLogger.error(`setSessionMode failed: ${err.message}`);
+      callback?.({ success: false, error: err.message });
+    }
+  });
+
+  // Tab menu: exit the CLI holding this session's conversation, then delete its transcript.
+  socket.on("deleteSessionConversation", async ({ sessionId } = {}, callback) => {
+    if (typeof sessionId !== "string" || !sessionId) return callback?.({ success: false, error: "Invalid session" });
+    try {
+      callback?.(await deleteSessionConversation(sessionId, { sessions }));
+    } catch (err) {
+      capsLogger.error(`deleteSessionConversation failed: ${err.message}`);
       callback?.({ success: false, error: err.message });
     }
   });

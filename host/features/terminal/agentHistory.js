@@ -976,7 +976,8 @@ export async function searchAgentSessions({ query, limit = HISTORY.SEARCH_LIMIT 
   return { sessions: unique.slice(0, limit), truncated };
 }
 
-export async function deleteAgentSession({ agent, sessionId, cwd } = {}) {
+// `knownPath` is host-internal (a transcript found by id); the root confinement below still applies.
+export async function deleteAgentSession({ agent, sessionId, cwd, knownPath = null } = {}) {
   if (!agent || !sessionId) return false;
   const source = SOURCE_BY_ID.get(agent);
   if (!source) return false;
@@ -1019,7 +1020,7 @@ export async function deleteAgentSession({ agent, sessionId, cwd } = {}) {
 
   const cached = cwd ? cache.get(cwd) : null;
   const cachedRow = cached?.rows?.find((r) => r.agent === agent && r.sessionId === sessionId);
-  let filePath = cachedRow?.filePath;
+  let filePath = cachedRow?.filePath || knownPath;
 
   const rootDir = source.root();
   if (!filePath) {

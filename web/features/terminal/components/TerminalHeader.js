@@ -96,6 +96,7 @@ function TerminalHeader({
   onDeleteSession,
   onCreateNamedSession,
   onResumeAgentSession = null,
+  onNewChat = null,
   onToggleSidebar = null,
   sidebarCollapsed = false,
   onToggleRightPanel,
@@ -172,6 +173,10 @@ function TerminalHeader({
   const tabSwitchable = isChatEngine(tabAgent);
   const tabSwitchReady = tabSwitchable && SWITCHABLE_STATES.has(sessionStatus[tabMenu.sessionId]?.state || "idle");
   const [tabDeleteConfirm, setTabDeleteConfirm] = useState({ isOpen: false, sessionId: null, sessionName: "" });
+  // A tab with an agent on it (chat UI, or a CLI still in the foreground) can drop its conversation.
+  const tabFg = sessionStatus[tabMenu.sessionId]?.fg;
+  const tabHasAgent = tabAsUi || Boolean(tabFg && tabFg.agent !== undefined ? tabFg.agent : tabAgent);
+  const [historyDeleteConfirm, setHistoryDeleteConfirm] = useState(null);
   // Tab rename prompt (shared modal; inline input lost the iOS gesture window for focus)
   const [renameDialog, setRenameDialog] = useState({ sessionId: null, name: "", value: "" });
   // New terminal modal (named create)
@@ -1141,6 +1146,18 @@ function TerminalHeader({
               <Sparkles size={13} /> {tabAsUi ? t("sessions.openAsTerminal") : t("sessions.openAsUi")}
             </button>
           )}
+          {tabHasAgent && (
+            <button
+              onClick={() => {
+                vibrate();
+                setHistoryDeleteConfirm({ sessionId: tabMenu.sessionId, ui: Boolean(tabAsUi) });
+                setTabMenu({ sessionId: null, x: 0, y: 0 });
+              }}
+              className="w-full text-left px-2.5 py-1.5 text-xs text-red-500 hover:bg-red-500/10 rounded-[6px] flex items-center gap-2"
+            >
+              <Trash2 size={13} /> {t("sessions.deleteHistoryClose")}
+            </button>
+          )}
           <button
             onClick={() => openTabDeleteConfirm(sessions.find((s) => s.id === tabMenu.sessionId))}
             className="w-full text-left px-2.5 py-1.5 text-xs text-red-500 hover:bg-red-500/10 rounded-[6px] flex items-center gap-2"
@@ -1203,6 +1220,25 @@ function TerminalHeader({
         }}
         title={t("sessions.deleteTitle")}
         message={t("sessions.deleteMessage", { name: tabDeleteConfirm.sessionName })}
+        confirmText={t("common.delete")}
+      />
+
+      {/* Delete the tab's conversation: the host exits its CLI first, then removes the transcript.
+          A chat tab then opens a fresh chat; a terminal keeps its shell. */}
+      <ConfirmDialog
+        isOpen={Boolean(historyDeleteConfirm)}
+        onClose={() => setHistoryDeleteConfirm(null)}
+        onConfirm={() => {
+          const { sessionId: id, ui } = historyDeleteConfirm || {};
+          if (!id) return;
+          connForSession(id).bus?.emit("deleteSessionConversation", { sessionId: id }, (res) => {
+            if (!res?.success) { alert(res?.error || t("sessions.deleteHistoryFailed")); return; }
+            useTerminalStore.getState().invalidateAgentHistory?.();
+            if (ui || res.ui) onNewChat?.(id);
+          });
+        }}
+        title={t("sessions.deleteHistoryClose")}
+        message={historyDeleteConfirm?.ui ? t("sessions.deleteHistoryMessageUi") : t("sessions.deleteHistoryMessageCli")}
         confirmText={t("common.delete")}
       />
 
