@@ -126,6 +126,11 @@ export class DaemonProc {
     return this._lastLine;
   }
 
+  // Lines fetched on (re)attach are still held: lineNo already counts them but they are not parsed yet.
+  get holding() {
+    return this._hold != null;
+  }
+
   get epoch() {
     return this._epoch;
   }

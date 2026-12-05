@@ -408,8 +408,18 @@ export class AiSession {
     }
   }
 
+  // The watermark follows the live stream: set only at adopt, a restart re-read everything since
+  // then, and a ring that had rotated past it reported the lines as lost.
+  _syncWatermark() {
+    const proc = this.proc;
+    if (!proc || proc.holding || proc.epoch == null || !proc.lineNo) return;
+    this.consumedLines = proc.lineNo;
+    this.consumedEpoch = proc.epoch;
+  }
+
   _saveKvState(running = this.isTurnRunning) {
     if (!daemonClient.isConnected()) return;
+    this._syncWatermark();
     daemonClient.kvSet(kvKey(this.id), {
       engine: this.engine,
       stats: this.adapter?.stats || null,
@@ -1131,6 +1141,7 @@ export class AiSession {
     // Fold into the in-flight write — interleaved writes of a growing log can land out of order.
     if (this.persisting) { this.persistAgain = true; return; }
     this.persisting = true;
+    this._syncWatermark();
     try {
       // State only, never the log — the CLI's transcript and the daemon's ring already hold it.
       const payload = JSON.stringify({
