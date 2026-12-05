@@ -53,6 +53,8 @@ import { SWITCHABLE_STATES, isChatEngine } from "@/features/terminal/lib/modeSwi
 export { SWITCHABLE_STATES, isChatEngine };
 
 const EMPTY_GROUPS = { groups: [] };
+// The host waits for the CLI to exit (up to ~5 s) before it answers a history delete.
+const DELETE_HISTORY_ACK_MS = 12000;
 
 
 function TerminalHeader({
@@ -176,7 +178,9 @@ function TerminalHeader({
   // A tab with an agent on it (chat UI, or a CLI still in the foreground) can drop its conversation.
   const tabFg = sessionStatus[tabMenu.sessionId]?.fg;
   const tabHasAgent = tabAsUi || Boolean(tabFg && tabFg.agent !== undefined ? tabFg.agent : tabAgent);
+  // Two steps: deleting a transcript can't be undone.
   const [historyDeleteConfirm, setHistoryDeleteConfirm] = useState(null);
+  const [historyDeleteFinal, setHistoryDeleteFinal] = useState(null);
   // Tab rename prompt (shared modal; inline input lost the iOS gesture window for focus)
   const [renameDialog, setRenameDialog] = useState({ sessionId: null, name: "", value: "" });
   // New terminal modal (named create)
@@ -1228,18 +1232,31 @@ function TerminalHeader({
       <ConfirmDialog
         isOpen={Boolean(historyDeleteConfirm)}
         onClose={() => setHistoryDeleteConfirm(null)}
+        onConfirm={() => setHistoryDeleteFinal(historyDeleteConfirm)}
+        title={t("sessions.deleteHistoryClose")}
+        message={historyDeleteConfirm?.ui ? t("sessions.deleteHistoryMessageUi") : t("sessions.deleteHistoryMessageCli")}
+        confirmText={t("common.delete")}
+      />
+      <ConfirmDialog
+        isOpen={Boolean(historyDeleteFinal)}
+        focusCancel
+        onClose={() => setHistoryDeleteFinal(null)}
         onConfirm={() => {
-          const { sessionId: id, ui } = historyDeleteConfirm || {};
+          const { sessionId: id, ui } = historyDeleteFinal || {};
           if (!id) return;
+          // A host without this handler never answers; say so instead of doing nothing.
+          let answered = false;
+          setTimeout(() => { if (!answered) alert(t("sessions.deleteHistoryNoAnswer")); }, DELETE_HISTORY_ACK_MS);
           connForSession(id).bus?.emit("deleteSessionConversation", { sessionId: id }, (res) => {
+            answered = true;
             if (!res?.success) { alert(res?.error || t("sessions.deleteHistoryFailed")); return; }
             useTerminalStore.getState().invalidateAgentHistory?.();
             if (ui || res.ui) onNewChat?.(id);
           });
         }}
-        title={t("sessions.deleteHistoryClose")}
-        message={historyDeleteConfirm?.ui ? t("sessions.deleteHistoryMessageUi") : t("sessions.deleteHistoryMessageCli")}
-        confirmText={t("common.delete")}
+        title={t("sessions.deleteHistoryFinalTitle")}
+        message={t("sessions.deleteHistoryFinalMessage")}
+        confirmText={t("sessions.deleteHistoryFinalConfirm")}
       />
 
 

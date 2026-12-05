@@ -7,9 +7,10 @@ import { useI18n } from "@/shared/i18n";
 import { CornerDownLeft } from "@/shared/components/ui/Icon";
 import { useBackClose } from "@/shared/hooks/useBackClose";
 
+// `focusCancel`: Enter starts on Cancel, so a repeated Enter can't run through a chain of confirms.
 // `closeOnBack={false}`: a dialog opened by a Back press itself; pushing an entry then (no
 // gesture) makes Chrome/Samsung skip the page entry below it, so the next Back leaves the app.
-export default function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, confirmText, cancelText, closeOnBack = true }) {
+export default function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, confirmText, cancelText, closeOnBack = true, focusCancel = false }) {
   useBackClose(onClose, isOpen && closeOnBack);
   const { t } = useI18n();
   const cancelBtnRef = useRef(null);
@@ -21,10 +22,10 @@ export default function ConfirmDialog({ isOpen, onClose, onConfirm, title, messa
   useEffect(() => {
     if (!isOpen) return;
     const timer = requestAnimationFrame(() => {
-      confirmBtnRef.current?.focus();
+      (focusCancel ? cancelBtnRef : confirmBtnRef).current?.focus();
     });
     return () => cancelAnimationFrame(timer);
-  }, [isOpen]);
+  }, [isOpen, focusCancel]);
 
   // Keyboard navigation: Enter to confirm, Escape to cancel.
   // Use capture: true so xterm or other child handlers cannot swallow the keystrokes.
