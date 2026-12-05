@@ -215,8 +215,9 @@ function TerminalWorkspace({
   // The chat pane's "+" opens a fresh chat of the same engine and closes the one it
   // replaced — the tab strip must not grow an entry per chat. Reads the engine off the
   // session (the caller has only an id) and stays one reference for every pane.
-  const handleNewChat = useStableCallback((sessionId) => {
-    const aiUi = AI_UI_OPTIONS.find((u) => u.id === agentBySession[sessionId]);
+  // `agent` lets a CLI tab (e.g. "claude") be replaced by its engine's chat UI.
+  const handleNewChat = useStableCallback((sessionId, agent = agentBySession[sessionId]) => {
+    const aiUi = AI_UI_OPTIONS.find((u) => u.id === agent || u.id === `${agent}-ui`);
     if (!aiUi) return;
     // The replaced terminal is still in the list, and it is leaving — counting it would
     // step the number up on every press.

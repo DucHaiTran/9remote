@@ -320,6 +320,7 @@ export default {
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
     deleteHistoryFailed: "Couldn't delete this conversation.",
+    deleteHistoryMessageCliToUi: "The agent CLI exits, its conversation transcript is deleted for good, and the tab becomes an empty chat UI.",
     deleteHistoryNoAnswer: "The host did not answer. It may be an older version without this feature — update the host and try again.",
     deleteHistoryFinalTitle: "Delete for good?",
     deleteHistoryFinalMessage: "The conversation transcript can't be recovered after this. Delete it?",

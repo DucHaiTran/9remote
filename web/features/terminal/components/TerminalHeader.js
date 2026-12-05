@@ -1154,7 +1154,9 @@ function TerminalHeader({
             <button
               onClick={() => {
                 vibrate();
-                setHistoryDeleteConfirm({ sessionId: tabMenu.sessionId, ui: Boolean(tabAsUi) });
+                const agent = tabAsUi ? tabAgent : (tabFg && tabFg.agent !== undefined ? tabFg.agent : tabAgent);
+                // A CLI whose engine has a chat UI comes back as an empty chat; any other CLI exits to its shell.
+                setHistoryDeleteConfirm({ sessionId: tabMenu.sessionId, ui: Boolean(tabAsUi), agent, toUi: Boolean(tabAsUi) || isChatEngine(agent) });
                 setTabMenu({ sessionId: null, x: 0, y: 0 });
               }}
               className="w-full text-left px-2.5 py-1.5 text-xs text-red-500 hover:bg-red-500/10 rounded-[6px] flex items-center gap-2"
@@ -1234,7 +1236,9 @@ function TerminalHeader({
         onClose={() => setHistoryDeleteConfirm(null)}
         onConfirm={() => setHistoryDeleteFinal(historyDeleteConfirm)}
         title={t("sessions.deleteHistoryClose")}
-        message={historyDeleteConfirm?.ui ? t("sessions.deleteHistoryMessageUi") : t("sessions.deleteHistoryMessageCli")}
+        message={historyDeleteConfirm?.ui
+          ? t("sessions.deleteHistoryMessageUi")
+          : historyDeleteConfirm?.toUi ? t("sessions.deleteHistoryMessageCliToUi") : t("sessions.deleteHistoryMessageCli")}
         confirmText={t("common.delete")}
       />
       <ConfirmDialog
@@ -1242,7 +1246,7 @@ function TerminalHeader({
         focusCancel
         onClose={() => setHistoryDeleteFinal(null)}
         onConfirm={() => {
-          const { sessionId: id, ui } = historyDeleteFinal || {};
+          const { sessionId: id, ui, agent, toUi } = historyDeleteFinal || {};
           if (!id) return;
           // A host without this handler never answers; say so instead of doing nothing.
           let answered = false;
@@ -1252,6 +1256,7 @@ function TerminalHeader({
             if (!res?.success) { alert(res?.error || t("sessions.deleteHistoryFailed")); return; }
             useTerminalStore.getState().invalidateAgentHistory?.();
             if (ui || res.ui) onNewChat?.(id);
+            else if (toUi) onNewChat?.(id, agent);
           });
         }}
         title={t("sessions.deleteHistoryFinalTitle")}

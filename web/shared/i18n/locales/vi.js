@@ -223,6 +223,7 @@ export default {
     deleteHistoryMessageUi: "Transcript của cuộc chat này bị xoá vĩnh viễn, tab mở lại một chat mới.",
     deleteHistoryMessageCli: "CLI agent thoát về shell và transcript của cuộc chat bị xoá vĩnh viễn.",
     deleteHistoryFailed: "Không xoá được cuộc chat này.",
+    deleteHistoryMessageCliToUi: "CLI agent thoát, transcript của cuộc chat bị xoá vĩnh viễn, và tab chuyển thành một chat UI trống.",
     deleteHistoryNoAnswer: "Host không phản hồi. Có thể host đang chạy bản cũ chưa có tính năng này — cập nhật host rồi thử lại.",
     deleteHistoryFinalTitle: "Xoá vĩnh viễn?",
     deleteHistoryFinalMessage: "Sau bước này không khôi phục được transcript của cuộc chat. Vẫn xoá?",
