@@ -30,6 +30,7 @@ import { isSameMachine } from "@/shared/utils/localOrigin";
 import NewTerminalModal from "@/shared/components/ui/NewTerminalModal";
 import PromptDialog from "@/shared/components/ui/PromptDialog";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
+import { useConversationDelete } from "@/features/terminal/hooks/useConversationDelete";
 import useClampedMenu from "@/shared/hooks/useClampedMenu";
 import SessionBackgroundModal from "./SessionBackgroundModal";
 import { sessionWorkspaceId, UNGROUPED_KEY } from "@/features/terminal/lib/paneLayout";
@@ -54,7 +55,6 @@ export { SWITCHABLE_STATES, isChatEngine };
 
 const EMPTY_GROUPS = { groups: [] };
 // The host waits for the CLI to exit (up to ~5 s) before it answers a history delete.
-const DELETE_HISTORY_ACK_MS = 12000;
 
 
 function TerminalHeader({
@@ -98,7 +98,6 @@ function TerminalHeader({
   onDeleteSession,
   onCreateNamedSession,
   onResumeAgentSession = null,
-  onNewChat = null,
   onToggleSidebar = null,
   sidebarCollapsed = false,
   onToggleRightPanel,
@@ -179,8 +178,7 @@ function TerminalHeader({
   const tabFg = sessionStatus[tabMenu.sessionId]?.fg;
   const tabHasAgent = tabAsUi || Boolean(tabFg && tabFg.agent !== undefined ? tabFg.agent : tabAgent);
   // Two steps: deleting a transcript can't be undone.
-  const [historyDeleteConfirm, setHistoryDeleteConfirm] = useState(null);
-  const [historyDeleteFinal, setHistoryDeleteFinal] = useState(null);
+  const convDelete = useConversationDelete();
   // Tab rename prompt (shared modal; inline input lost the iOS gesture window for focus)
   const [renameDialog, setRenameDialog] = useState({ sessionId: null, name: "", value: "" });
   // New terminal modal (named create)
@@ -1156,7 +1154,7 @@ function TerminalHeader({
                 vibrate();
                 const agent = tabAsUi ? tabAgent : (tabFg && tabFg.agent !== undefined ? tabFg.agent : tabAgent);
                 // A CLI whose engine has a chat UI comes back as an empty chat; any other CLI exits to its shell.
-                setHistoryDeleteConfirm({ sessionId: tabMenu.sessionId, ui: Boolean(tabAsUi), agent, toUi: Boolean(tabAsUi) || isChatEngine(agent) });
+                convDelete.requestOpenDelete({ sessionId: tabMenu.sessionId, ui: Boolean(tabAsUi), agent, toUi: Boolean(tabAsUi) || isChatEngine(agent) });
                 setTabMenu({ sessionId: null, x: 0, y: 0 });
               }}
               className="w-full text-left px-2.5 py-1.5 text-xs text-red-500 hover:bg-red-500/10 rounded-[6px] flex items-center gap-2"
@@ -1229,40 +1227,8 @@ function TerminalHeader({
         confirmText={t("common.delete")}
       />
 
-      {/* Delete the tab's conversation: the host exits its CLI first, then removes the transcript.
-          A chat tab then opens a fresh chat; a terminal keeps its shell. */}
-      <ConfirmDialog
-        isOpen={Boolean(historyDeleteConfirm)}
-        onClose={() => setHistoryDeleteConfirm(null)}
-        onConfirm={() => setHistoryDeleteFinal(historyDeleteConfirm)}
-        title={t("sessions.deleteHistoryClose")}
-        message={historyDeleteConfirm?.ui
-          ? t("sessions.deleteHistoryMessageUi")
-          : historyDeleteConfirm?.toUi ? t("sessions.deleteHistoryMessageCliToUi") : t("sessions.deleteHistoryMessageCli")}
-        confirmText={t("common.delete")}
-      />
-      <ConfirmDialog
-        isOpen={Boolean(historyDeleteFinal)}
-        focusCancel
-        onClose={() => setHistoryDeleteFinal(null)}
-        onConfirm={() => {
-          const { sessionId: id, ui, agent, toUi } = historyDeleteFinal || {};
-          if (!id) return;
-          // A host without this handler never answers; say so instead of doing nothing.
-          let answered = false;
-          setTimeout(() => { if (!answered) alert(t("sessions.deleteHistoryNoAnswer")); }, DELETE_HISTORY_ACK_MS);
-          connForSession(id).bus?.emit("deleteSessionConversation", { sessionId: id }, (res) => {
-            answered = true;
-            if (!res?.success) { alert(res?.error || t("sessions.deleteHistoryFailed")); return; }
-            useTerminalStore.getState().invalidateAgentHistory?.();
-            if (ui || res.ui) onNewChat?.(id);
-            else if (toUi) onNewChat?.(id, agent);
-          });
-        }}
-        title={t("sessions.deleteHistoryFinalTitle")}
-        message={t("sessions.deleteHistoryFinalMessage")}
-        confirmText={t("sessions.deleteHistoryFinalConfirm")}
-      />
+      {/* Delete the tab's conversation: two confirms, then the host exits its CLI and removes the transcript. */}
+      {convDelete.dialogs}
 
 
       {/* Jarvis coordinator overlay — fixed, so it floats over every pane */}

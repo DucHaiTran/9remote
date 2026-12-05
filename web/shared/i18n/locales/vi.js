@@ -244,6 +244,7 @@ export default {
     restoreSplit: "Chia màn hình",
     openAsUi: "Mở dạng giao diện",
     openAsTerminal: "Mở dạng terminal",
+    openInCli: "Mở bằng {agent} CLI",
     modeSwitchFailed: "Không chuyển được chế độ",
     newTerminal: "Terminal mới",
     options: "Options",

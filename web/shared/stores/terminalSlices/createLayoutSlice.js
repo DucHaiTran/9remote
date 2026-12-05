@@ -65,6 +65,9 @@ export const createLayoutSlice = (set, get) => ({
   // Set by the workspace layout: opens a conversation as a new chat tab (row, hostKey|null).
   openConversation: null,
   setOpenConversation: (fn) => set({ openConversation: fn }),
+  // Turns a tab into an empty chat of its engine (TerminalWorkspace's handleNewChat).
+  newChatFor: null,
+  setNewChatFor: (fn) => set({ newChatFor: fn }),
   touchRecentSession: (id) => set((state) => {
     if (!id || state.recentSessionIds[0] === id) return state;
     return { recentSessionIds: [id, ...state.recentSessionIds.filter((x) => x !== id)].slice(0, RECENT_SESSIONS_MAX) };

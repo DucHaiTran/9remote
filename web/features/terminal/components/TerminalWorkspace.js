@@ -226,6 +226,11 @@ function TerminalWorkspace({
     ).length + 1;
     nav.handleReplaceSession(sessionId, `${aiUi.short || aiUi.label} ${index}`, aiUi, true);
   });
+  // History lists delete an open conversation from outside its tab and need the same replacement.
+  useEffect(() => {
+    useTerminalStore.getState().setNewChatFor(handleNewChat);
+    return () => useTerminalStore.getState().setNewChatFor(null);
+  }, [handleNewChat]);
   const filesRoot = rightPanelRoots[baseRoot] || baseRoot;
   // Mobile status strip: reveal a pane's cwd in the files tab. Stable across renders —
   // the strip is memoized and re-reading its own identity per render re-themed it.
@@ -715,7 +720,6 @@ function TerminalWorkspace({
             modalHostKey={activeWsHostKey || "main"}
             modalShells={activeWsHostKey ? foreignShells : null}
             onResumeAgentSession={activeSessionForeign ? onResumeAgentSessionForeign : nav.handleResumeAgentSession}
-            onNewChat={handleNewChat}
             onBack={!isDesktop && !atStackBottom ? onBack : null}
             workspaces={workspaces}
             activeWorkspaceId={activeWorkspaceId}

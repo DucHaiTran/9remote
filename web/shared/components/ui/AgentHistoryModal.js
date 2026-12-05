@@ -7,7 +7,8 @@ import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
 import { agentIconUrl, AGENT_ICON_CLS } from "@/features/terminal/constants/agentCli";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
-import ConfirmDialog from "./ConfirmDialog";
+import { useConversationDelete, openDeleteTarget } from "@/features/terminal/hooks/useConversationDelete";
+import HistoryRowMenu, { useRowMenu, defaultOpenRow } from "@/features/terminal/components/HistoryRowMenu";
 import SessionIdLine from "./SessionIdLine";
 import { formatMegabytes, formatUsd } from "@/shared/utils/formatters";
 
@@ -48,7 +49,8 @@ export default function AgentHistoryModal({
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [selectedAgent, setSelectedAgent] = useState("all");
-  const [deletingSession, setDeletingSession] = useState(null);
+  const convDelete = useConversationDelete();
+  const rowMenu = useRowMenu();
   const [globalRows, setGlobalRows] = useState([]);
   const [activeQuery, setActiveQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -85,11 +87,11 @@ export default function AgentHistoryModal({
     if (!isOpen) return;
     document.activeElement?.blur?.();
     const handleEscape = (e) => {
-      if (e.key === "Escape" && !deletingSession) onClose();
+      if (e.key === "Escape" && !rowMenu.menu) onClose();
     };
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [isOpen, onClose, deletingSession]);
+  }, [isOpen, onClose, rowMenu.menu]);
 
   const agentTypes = useMemo(() => {
     const set = new Set();
@@ -137,16 +139,14 @@ export default function AgentHistoryModal({
   if (!isOpen) return null;
 
   const handleResume = (row, openId) => {
+    if (rowMenu.consumeLongPress()) return;
     vibrate();
     if (openId) onSelectSession?.(openId);
-    else onResume?.(row);
+    else onResume?.(defaultOpenRow(row));
     onClose();
   };
 
-  const handleConfirmDelete = () => {
-    if (!deletingSession) return;
-    const { agent, sessionId } = deletingSession;
-    vibrate();
+  const deletePast = ({ agent, sessionId }) => {
 
     // Optimistically remove from store
     const nextSessions = sessions.filter((s) => !(s.agent === agent && s.sessionId === sessionId));
@@ -160,8 +160,11 @@ export default function AgentHistoryModal({
         });
       }
     });
-
-    setDeletingSession(null);
+  };
+  // A row a tab is running goes through that tab (two confirms); any other is deleted from disk.
+  const handleDelete = (row, openId) => {
+    if (openId) convDelete.requestOpenDelete(openDeleteTarget(openId, row.agent));
+    else if (!row.foreign) convDelete.requestPlainDelete(row, () => deletePast(row));
   };
 
   if (typeof document === "undefined") return null;
@@ -273,6 +276,7 @@ export default function AgentHistoryModal({
                 <div
                   key={`${row.agent}:${row.sessionId}`}
                   onClick={() => handleResume(row, openId)}
+                  {...rowMenu.bind({ row, openId })}
                   className="group flex items-center gap-2.5 px-3 py-2 rounded-brand cursor-pointer transition-colors hover:bg-surface-2"
                 >
                   <img
@@ -338,13 +342,13 @@ export default function AgentHistoryModal({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        setDeletingSession(row);
+                        handleDelete(row, openId);
                       }}
-                      disabled={!connected || !!openId || !!foreign}
-                      className={`p-1.5 text-text-muted hover:text-danger hover:bg-danger/10 rounded-brand transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 ${
-                        openId || foreign ? "invisible pointer-events-none" : ""
-                      }`}
-                      title={t("agentHistory.delete")}
+                      disabled={!connected || (!openId && foreign)}
+                      className={`p-1.5 hover:text-danger hover:bg-danger/10 rounded-brand transition-colors ${
+                        openId ? "text-danger" : "text-text-muted opacity-0 group-hover:opacity-100 focus:opacity-100"
+                      } ${!openId && foreign ? "invisible pointer-events-none" : ""}`}
+                      title={openId ? t("sessions.deleteHistoryClose") : t("agentHistory.delete")}
                       aria-label={t("agentHistory.delete")}
                     >
                       <Trash2 size={14} />
@@ -357,15 +361,13 @@ export default function AgentHistoryModal({
         </div>
       </div>
 
-      {deletingSession && (
-        <ConfirmDialog
-          isOpen={true}
-          onClose={() => setDeletingSession(null)}
-          onConfirm={handleConfirmDelete}
-          title={t("agentHistory.deleteTitle")}
-          message={t("agentHistory.deleteMessage", { title: deletingSession.title || t("agentHistory.untitled") })}
-        />
-      )}
+      <HistoryRowMenu
+        menu={rowMenu.menu}
+        onClose={rowMenu.close}
+        onOpen={(row) => { onResume?.(row); onClose(); }}
+        onDelete={connected ? handleDelete : null}
+      />
+      {convDelete.dialogs}
     </div>,
     document.body
   );

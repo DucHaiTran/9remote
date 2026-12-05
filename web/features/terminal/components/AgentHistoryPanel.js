@@ -9,7 +9,8 @@ import { isMac } from "@/features/terminal/constants/shortcuts";
 import { useAgentSessions } from "../hooks/useAgentSessions";
 import { AGENT_HISTORY_MAX_HEIGHT } from "../constants/terminalConfig";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
-import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
+import { useConversationDelete, openDeleteTarget } from "../hooks/useConversationDelete";
+import HistoryRowMenu, { useRowMenu, defaultOpenRow } from "./HistoryRowMenu";
 import AgentHistoryModal from "@/shared/components/ui/AgentHistoryModal";
 import SessionIdLine from "@/shared/components/ui/SessionIdLine";
 import { formatMegabytes, formatUsd } from "@/shared/utils/formatters";
@@ -42,7 +43,8 @@ export default function AgentHistoryPanel({
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const [deletingSession, setDeletingSession] = useState(null);
+  const convDelete = useConversationDelete();
+  const rowMenu = useRowMenu();
   const sessions = useAgentSessions(busRef, cwd, scope);
   // Same path on two machines is two histories — every store/poller key carries
   // the host scope.
@@ -105,10 +107,7 @@ export default function AgentHistoryPanel({
   const shown = asList ? sessions : sessions.slice(0, SIDEBAR_HISTORY_LIMIT);
   const hasMore = !asList && sessions.length > SIDEBAR_HISTORY_LIMIT;
 
-  const handleConfirmDelete = () => {
-    if (!deletingSession) return;
-    const { agent, sessionId } = deletingSession;
-    vibrate();
+  const deletePast = ({ agent, sessionId }) => {
 
     const nextSessions = (sessions || []).filter((s) => !(s.agent === agent && s.sessionId === sessionId));
     useTerminalStore.getState().setAgentHistory(historyKey, nextSessions);
@@ -120,8 +119,11 @@ export default function AgentHistoryPanel({
         });
       }
     });
-
-    setDeletingSession(null);
+  };
+  // A row a tab is running goes through that tab (two confirms); any other is deleted from disk.
+  const handleDelete = (row, openId) => {
+    if (openId) convDelete.requestOpenDelete(openDeleteTarget(openId, row.agent));
+    else convDelete.requestPlainDelete(row, () => deletePast(row));
   };
 
   return (
@@ -167,12 +169,13 @@ export default function AgentHistoryPanel({
               return (
                 <div
                   key={`${row.agent}:${row.sessionId}`}
+                  {...rowMenu.bind({ row, openId })}
                   className={`group relative w-full flex items-center gap-1 text-left transition-colors rounded-brand hover:bg-text/5 ${
                     asList ? "gap-2 px-2.5 py-1.5" : "pl-3 pr-1 py-px"
                   } ${isActive ? "bg-text/8" : ""}`}
                 >
                   <button
-                    onClick={() => { vibrate(); if (openId) onSelectSession?.(openId); else onResume?.(row); }}
+                    onClick={() => { if (rowMenu.consumeLongPress()) return; vibrate(); if (openId) onSelectSession?.(openId); else onResume?.(defaultOpenRow(row)); }}
                     disabled={!connected}
                     className={`flex items-center gap-1.5 flex-1 min-w-0 text-left transition-colors disabled:opacity-40 hover:text-text touch-manipulation touch-pan-y ${
                       asList ? "gap-2.5" : ""
@@ -209,20 +212,20 @@ export default function AgentHistoryPanel({
 
                   {asList ? (
                     <button
-                      onClick={(e) => { e.stopPropagation(); setDeletingSession(row); }}
-                      disabled={!connected || !!openId}
-                      className={`flex-shrink-0 p-1 rounded-[4px] text-text-subtle transition-colors hover:bg-danger/10 hover:text-danger opacity-60 hover:opacity-100 ${openId ? "invisible" : ""}`}
-                      title={openId ? t("agentHistory.openNow") : t("agentHistory.delete")}
+                      onClick={(e) => { e.stopPropagation(); handleDelete(row, openId); }}
+                      disabled={!connected}
+                      className={`flex-shrink-0 p-1 rounded-[4px] transition-colors hover:bg-danger/10 hover:text-danger ${openId ? "text-danger opacity-100" : "text-text-subtle opacity-60 hover:opacity-100"}`}
+                      title={openId ? t("sessions.deleteHistoryClose") : t("agentHistory.delete")}
                       aria-label={t("agentHistory.delete")}
                     >
                       <Trash2 size={14} />
                     </button>
                   ) : (
                     <button
-                      onClick={(e) => { e.stopPropagation(); setDeletingSession(row); }}
-                      disabled={!connected || !!openId}
-                      className={`absolute right-1 top-1/2 -translate-y-1/2 pl-1.5 pr-0.5 rounded-[4px] bg-surface-2 text-text-subtle group-hover:text-danger hover:bg-danger/10 transition-colors opacity-0 group-hover:opacity-100 ${openId ? "invisible" : ""}`}
-                      title={openId ? t("agentHistory.openNow") : t("agentHistory.delete")}
+                      onClick={(e) => { e.stopPropagation(); handleDelete(row, openId); }}
+                      disabled={!connected}
+                      className={`absolute right-1 top-1/2 -translate-y-1/2 pl-1.5 pr-0.5 rounded-[4px] bg-surface-2 hover:bg-danger/10 transition-colors ${openId ? "text-danger opacity-100" : "text-text-subtle group-hover:text-danger opacity-0 group-hover:opacity-100"}`}
+                      title={openId ? t("sessions.deleteHistoryClose") : t("agentHistory.delete")}
                       aria-label={t("agentHistory.delete")}
                     >
                       <Trash2 size={13} />
@@ -247,15 +250,13 @@ export default function AgentHistoryPanel({
 
       {modal}
 
-      {deletingSession && (
-        <ConfirmDialog
-          isOpen={true}
-          onClose={() => setDeletingSession(null)}
-          onConfirm={handleConfirmDelete}
-          title={t("agentHistory.deleteTitle")}
-          message={t("agentHistory.deleteMessage", { title: deletingSession.title || t("agentHistory.untitled") })}
-        />
-      )}
+      <HistoryRowMenu
+        menu={rowMenu.menu}
+        onClose={rowMenu.close}
+        onOpen={(row) => onResume?.(row)}
+        onDelete={connected ? handleDelete : null}
+      />
+      {convDelete.dialogs}
     </>
   );
 }

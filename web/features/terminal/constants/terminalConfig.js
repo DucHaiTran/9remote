@@ -464,3 +464,7 @@ export const OVERFLOW_TIP = {
   EST_HEIGHT_PX: 48,
   SLACK_PX: 0.5
 };
+
+// History rows: hold this long (touch) to open the row menu; moving farther cancels it (a scroll).
+export const HISTORY_ROW_LONG_PRESS_MS = 500;
+export const HISTORY_ROW_MOVE_TOLERANCE_PX = 10;

@@ -1,7 +1,9 @@
 "use client";
 
 import { memo, useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { History, Search, RefreshCw, Loader2 } from "@/shared/components/ui/Icon";
+import { History, Search, RefreshCw, Loader2, Trash2 } from "@/shared/components/ui/Icon";
+import { useI18n } from "@/shared/i18n";
+import { useConversationDelete, openDeleteTarget } from "@/features/terminal/hooks/useConversationDelete";
 import { vibrate } from "@/shared/utils/vibration";
 import { useLiveSessionIds } from "@/shared/transport/hostConn";
 import { OPEN_SESSION_EVENT } from "@/features/terminal/constants/terminalConfig";
@@ -32,6 +34,8 @@ export const SessionsModal = memo(function SessionsModal({
   // The conversation this tab is on, asked of the host: only it knows the CLI's id.
   const [currentConvId, setCurrentConvId] = useState(null);
   const currentRowRef = useRef(null);
+  const { t } = useI18n();
+  const convDelete = useConversationDelete();
   useEffect(() => {
     if (!bus?.emit || !currentSessionId) return;
     let live = true;
@@ -79,6 +83,15 @@ export const SessionsModal = memo(function SessionsModal({
   useEffect(() => {
     if (!loading) currentRowRef.current?.scrollIntoView({ block: "nearest" });
   }, [loading, currentConvId, filtered]);
+
+  // A row a tab is running (this one included) goes through that tab (two confirms).
+  const handleDelete = (row, openId) => {
+    if (openId) return convDelete.requestOpenDelete(openDeleteTarget(openId, row.agent));
+    convDelete.requestPlainDelete(row, () => {
+      setSessions((list) => list.filter((s) => !(s.agent === row.agent && s.sessionId === row.sessionId)));
+      bus?.emit?.("deleteAgentSession", { agent: row.agent, sessionId: row.sessionId, cwd: workspacePath }, (res) => { if (!res?.success) load(); });
+    });
+  };
 
   const handlePick = (row) => {
     vibrate();
@@ -138,6 +151,7 @@ export const SessionsModal = memo(function SessionsModal({
             // that terminal instead.
             const isOpen = !!row.openSessionId && liveSessionIds.has(row.openSessionId);
             const isCurrent = isCurrentRow(row);
+            const openId = isCurrent ? currentSessionId : isOpen ? row.openSessionId : null;
             return (
               <div
                 key={`${row.agent}:${row.sessionId}`}
@@ -190,11 +204,21 @@ export const SessionsModal = memo(function SessionsModal({
                     </> : null}
                   />
                 </span>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); handleDelete(row, openId); }}
+                  className={`shrink-0 p-1.5 rounded-[4px] transition-colors hover:bg-danger/10 hover:text-danger ${openId ? "text-danger" : "text-text-subtle"}`}
+                  title={openId ? t("sessions.deleteHistoryClose") : t("agentHistory.delete")}
+                  aria-label={t("agentHistory.delete")}
+                >
+                  <Trash2 size={13} />
+                </button>
               </div>
             );
           })
         )}
       </div>
+      {convDelete.dialogs}
     </ModalShell>
   );
 });

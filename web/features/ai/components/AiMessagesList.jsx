@@ -9,7 +9,8 @@ import { AiTurn } from "./AiTurn";
 import { ENGINE_INFO, STARTER_PROMPTS, RECENT_IMAGE_TURNS, PROMPT_OUTLINE } from "../constants";
 import { promptEntries, mergeOutline } from "../lib/promptOutline";
 import { PromptOutlineModal } from "./PromptOutline";
-import { ArrowDown, Check, Loader2, Pencil, History } from "@/shared/components/ui/Icon";
+import { ArrowDown, Check, Loader2, Pencil, History, Trash2 } from "@/shared/components/ui/Icon";
+import { useConversationDelete, openDeleteTarget } from "@/features/terminal/hooks/useConversationDelete";
 import { describeLive, estimateTurnTokens, countTurnChanges, formatTokens } from "../lib/liveStatus";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
@@ -227,6 +228,15 @@ const AiEmptyState = memo(function AiEmptyState({ engine, engineMeta, workspaceP
   // Same open-tag guard as SessionsModal: only a session that exists counts.
   const liveSessionIds = useLiveSessionIds();
   const git = useWorkspaceGit(workspacePath, fileBus, { enabled: Boolean(workspacePath) });
+  const convDelete = useConversationDelete();
+  // A row a tab is running goes through that tab (two confirms); any other is deleted from disk.
+  const handleDelete = (row, openId) => {
+    if (openId) return convDelete.requestOpenDelete(openDeleteTarget(openId, row.agent));
+    convDelete.requestPlainDelete(row, () => {
+      setRecent((list) => list.filter((s) => !(s.agent === row.agent && s.sessionId === row.sessionId)));
+      bus?.emit?.("deleteAgentSession", { agent: row.agent, sessionId: row.sessionId, cwd: workspacePath });
+    });
+  };
 
   useEffect(() => {
     if (!workspacePath) return;
@@ -277,6 +287,7 @@ const AiEmptyState = memo(function AiEmptyState({ engine, engineMeta, workspaceP
         </div>
       )}
 
+      {convDelete.dialogs}
       {recent.length > 0 && (
         <div className="w-full max-w-md mb-4 text-left">
           <div className="flex items-center gap-1.5 mb-1.5 px-1 text-[10px] uppercase tracking-wide text-text-muted">
@@ -292,11 +303,13 @@ const AiEmptyState = memo(function AiEmptyState({ engine, engineMeta, workspaceP
                 else onOpenResume?.(row);
               };
               return (
-                <button
+                <div
                   key={`${row.agent}:${row.sessionId}`}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => { vibrate(); onPick(); }}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left border-b border-border-subtle/50 last:border-b-0 hover:bg-surface-2 transition-colors"
+                  onKeyDown={(e) => { if (e.key === "Enter") { vibrate(); onPick(); } }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left cursor-pointer border-b border-border-subtle/50 last:border-b-0 hover:bg-surface-2 transition-colors"
                   title={isOpen ? t("agentHistory.openNow") : undefined}
                 >
                   <span className="flex-1 min-w-0 flex flex-col">
@@ -313,7 +326,16 @@ const AiEmptyState = memo(function AiEmptyState({ engine, engineMeta, workspaceP
                       </>}
                     />
                   </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); handleDelete(row, isOpen ? row.openSessionId : null); }}
+                    className={`shrink-0 p-1 rounded-[4px] transition-colors hover:bg-danger/10 hover:text-danger ${isOpen ? "text-danger" : "text-text-subtle"}`}
+                    title={isOpen ? t("sessions.deleteHistoryClose") : t("agentHistory.delete")}
+                    aria-label={t("agentHistory.delete")}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
               );
             })}
           </div>

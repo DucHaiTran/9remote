@@ -348,6 +348,7 @@ export default {
     markRead: "Mark as read",
     openAsUi: "Open as chat UI",
     openAsTerminal: "Open as terminal",
+    openInCli: "Open in {agent} CLI",
     modeSwitchFailed: "Could not switch this terminal",
     newTerminal: "New terminal",
     options: "Options",
