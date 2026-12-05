@@ -59,6 +59,16 @@ A running host loads its code once at start (`nodemon` only in `host:dev*`; tray
 The deployed web (9remote.cc, `*.pages.dev`) is unaffected by local changes. Windows server-only restart:
 `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'host.index.js' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`
 
+Installed (npm-global) host, Linux — apply a change end to end:
+```bash
+# bump root package.json version first, then:
+node scripts/syncVersion.js && node scripts/buildWebStatic.mjs && npm run host:build
+node scripts/syncLocalAgent.mjs        # copies host/dist into the global 9remote package; bump its package.json version too
+kill $(pgrep -f 'node_modules/9remote/dist/server\.cjs' | head -1)   # tray respawns the server
+node scripts/deployPages.mjs --skip-build   # optional: push the same web/out to Cloudflare Pages
+```
+Never `pkill -f` that pattern from a shell: the shell's own command line matches and gets killed.
+
 No test runner is configured. ESLint via `eslint.config.mjs` (next config). Lint: `npx eslint .`.
 
 ## Architecture
@@ -83,6 +93,14 @@ Each feature owns a `*Socket.js` entry that registers handlers on the shared ser
 - `web/features/<domain>/` — feature-sliced (components/hooks/lib/constants). Mirrors host features: `terminal`, `remote`, `fileExplorer`, `git`, `codespace`, `webdav`, plus web-only `admin`, `auth`, `connections`, `session`, `landing`, `workspace`.
 - `web/shared/` — cross-feature `stores/` (Zustand), `transport/`, `i18n/`, `theme/`, `components/ui/`.
 - D1 schema evolves via `web/migrations/NNN_*.sql`. Secrets are Worker secrets (see `wrangler.toml` header comment), NOT committed — synced from `web/.dev.vars`.
+
+### Agent CLIs spawned by the host (`host/features/ai/`, `host/features/terminal/`)
+- **Env leak:** a host started from inside a Claude session inherits its markers (`CLAUDE_CODE_CHILD_SESSION`, …) and every CLI below it then runs with transcript saving OFF. `host/lib/agentEnv.js` (`INHERITED_AGENT_ENV`) strips them at every entry point, daemon and shell env — keep new spawn paths going through it.
+- **Claude UI** runs `claude -p … --input-format=stream-json` with `CLAUDE_CODE_ENTRYPOINT=9remote` so the TUI's `/resume` lists it (`sdk-*` entrypoints are hidden there).
+- **Code Mode** in the UI needs `--settings '{"env":{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"1"}}'` AND entrypoint `sdk-cli` (headless refuses otherwise), so those chats are not in `/resume`. A conversation keeps the mode it was born in (`{"type":"repl-mode"}` first line); `claudeSessionFile.js` reads it on resume.
+- **One process per conversation.** Claude resumes a conversation that is live elsewhere as a copy; two writers on one transcript can leave a stale `last-prompt` leaf (9Remote's UI follows the last one). CLI↔UI switch waits for the old holder (`~/.claude/sessions/<pid>.json`) to exit — `sessionMode.js`.
+- Transcripts: `~/.claude/projects/<enc-cwd>/<uuid>.jsonl`; `cost-state.totalCostUSD`, `custom-title`/`ai-title` are read from the tail (`agentHistory.js`).
+- Import cycle to avoid: `claudeTranscript.js` imports the adapter, so the adapter must only use the leaf `claudeSessionFile.js`, never `claudeRewind.js`/`claudeTranscript.js`.
 
 ## Conventions (from `.cursor/rules/`)
 
