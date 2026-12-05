@@ -710,6 +710,12 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
         });
       }
       const list = isClaude ? claudeRewind.listRewindPoints : listRewindPoints;
+      // One prompt's whole text, for the prompt list's expand/copy.
+      if (action === "text") {
+        if (typeof messageId !== "string" || !messageId) return cb?.({ ok: false, error: "No such turn.", support });
+        const text = isClaude ? claudeRewind.promptText(convId, messageId) : list(convId).find((p) => p.messageId === messageId)?.text;
+        return cb?.({ ok: Boolean(text), text: text || "", support });
+      }
       if (action === "list") {
         const points = list(convId);
         // ok must mean "there is a turn to go back to", not "request understood".

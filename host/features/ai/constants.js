@@ -126,3 +126,6 @@ export const OPENCODE_TITLE_FETCH_DELAY_MS = 5000;
 export const OPENCODE_POLL_MS = 800;
 // The v1 prompt call resolves only when the whole agent loop ends.
 export const OPENCODE_PROMPT_TIMEOUT_MS = 600000;
+
+// Cap on one prompt's full text sent to the prompt list (the list itself carries 200 chars).
+export const PROMPT_TEXT_MAX = 100 * 1024;

@@ -8,6 +8,7 @@ import { MessageBubble } from "./MessageBubble";
 import { AiTurn } from "./AiTurn";
 import { ENGINE_INFO, STARTER_PROMPTS, RECENT_IMAGE_TURNS, PROMPT_OUTLINE } from "../constants";
 import { promptEntries, mergeOutline } from "../lib/promptOutline";
+import { PromptOutlineModal } from "./PromptOutline";
 import { ArrowDown, Check, Loader2, Pencil, History } from "@/shared/components/ui/Icon";
 import { describeLive, estimateTurnTokens, countTurnChanges, formatTokens } from "../lib/liveStatus";
 import { vibrate } from "@/shared/utils/vibration";
@@ -364,7 +365,9 @@ export const AiMessagesList = memo(function AiMessagesList({
   synced = true,
   hydrateFailed = false,
   onReload,
-  outlineApiRef = null,
+  outlineOpen = false,
+  onCloseOutline = null,
+  onPromptText = null,
   onOutlineCount = null
 }) {
   const scrollRef = useRef(null);
@@ -419,22 +422,30 @@ export const AiMessagesList = memo(function AiMessagesList({
   const [rewind, setRewind] = useState(null);
   const rewindAsksRef = useRef(0);
   // Fresh poll state per session — a carried-over answer or counter hid the edit button for good.
-  useEffect(() => { setRewind(null); rewindAsksRef.current = 0; }, [sessionId]);
+  // A list the host never answered (no bus yet, a dropped frame) is asked again a little later —
+  // left alone it hid edit/fork, and the prompt list, until the next prompt.
+  const [rewindRetry, setRewindRetry] = useState(0);
+  useEffect(() => { setRewind(null); setRewindRetry(0); rewindAsksRef.current = 0; }, [sessionId]);
   const promptCount = useMemo(() => messages.filter((m) => m.role === "user").length, [messages]);
   useEffect(() => {
     if (rewind?.ok || rewind?.supported === false) return;
     if (rewindAsksRef.current >= REWIND_ASKS_MAX) return;
     let live = true;
+    let retryTimer = null;
     onListRewindPoints?.()
       .then((r) => {
         if (!live) return;
+        if (!r) {
+          if (rewindRetry < PROMPT_OUTLINE.LIST_RETRIES) retryTimer = setTimeout(() => setRewindRetry((n) => n + 1), PROMPT_OUTLINE.LIST_RETRY_MS);
+          return;
+        }
         // Count answered asks only — canceled or timed-out asks must not burn the budget.
         rewindAsksRef.current += 1;
         setRewind(r);
       })
       .catch(() => {});
-    return () => { live = false; };
-  }, [onListRewindPoints, engine, sessionId, promptCount, rewind?.ok, rewind?.supported]);
+    return () => { live = false; clearTimeout(retryTimer); };
+  }, [onListRewindPoints, engine, sessionId, promptCount, rewind?.ok, rewind?.supported, rewindRetry]);
 
   const canRewind = Boolean(rewind?.ok);
 
@@ -453,12 +464,26 @@ export const AiMessagesList = memo(function AiMessagesList({
   // with the loaded tail (a long agentic chat often loads one prompt) — and the one being read.
   const [outlinePoints, setOutlinePoints] = useState([]);
   const firstMessageId = messages[0]?.id ?? null;
+  const [pointsAsk, setPointsAsk] = useState(0);
+  const pointsTriesRef = useRef(0);
   useEffect(() => {
     if (!synced || !onListRewindPoints) return;
     let live = true;
-    onListRewindPoints().then((r) => { if (live) setOutlinePoints(r?.points || []); }).catch(() => {});
-    return () => { live = false; };
-  }, [sessionId, synced, firstMessageId, onListRewindPoints]);
+    let retryTimer = null;
+    onListRewindPoints().then((r) => {
+      if (!live) return;
+      if (!r && pointsTriesRef.current < PROMPT_OUTLINE.LIST_RETRIES) {
+        pointsTriesRef.current += 1;
+        retryTimer = setTimeout(() => setPointsAsk((n) => n + 1), PROMPT_OUTLINE.LIST_RETRY_MS);
+        return;
+      }
+      pointsTriesRef.current = 0;
+      if (r) setOutlinePoints(r.points || []);
+    }).catch(() => {});
+    return () => { live = false; clearTimeout(retryTimer); };
+  }, [sessionId, synced, firstMessageId, onListRewindPoints, pointsAsk]);
+  // Opening the list asks the host again, so it never shows a stale or empty read.
+  useEffect(() => { if (outlineOpen) setPointsAsk((n) => n + 1); }, [outlineOpen]);
   const loadedPrompts = useMemo(() => promptEntries(messages), [messages]);
   const prompts = useMemo(() => mergeOutline(outlinePoints, loadedPrompts), [outlinePoints, loadedPrompts]);
   const promptsRef = useRef(prompts);
@@ -536,10 +561,6 @@ export const AiMessagesList = memo(function AiMessagesList({
     const id = pendingJumpRef.current;
     if (id && scrollToPromptNode(id, "auto")) pendingJumpRef.current = null;
   }, [visibleBytes, topId, hiddenCount, scrollToPromptNode]);
-
-  useEffect(() => {
-    if (outlineApiRef) outlineApiRef.current = { jump: jumpToPrompt, activeId: activePromptId, entries: prompts };
-  });
 
   const turns = useMemo(() => {
     const out = [];
@@ -849,6 +870,17 @@ export const AiMessagesList = memo(function AiMessagesList({
           </>
         )}
       </div>
+
+      {outlineOpen && (
+        <PromptOutlineModal
+          entries={prompts}
+          activeId={activePromptId}
+          onJump={jumpToPrompt}
+          onFork={onFork}
+          onPromptText={onPromptText}
+          onClose={onCloseOutline}
+        />
+      )}
 
       {showScrollBottom && (
         <button

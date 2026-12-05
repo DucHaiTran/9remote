@@ -98,7 +98,10 @@ export const CONTEXT_FILL_DANGER = 0.85;
 
 // Prompt outline: a cluster button listing every prompt of the chat; picking one jumps there.
 export const PROMPT_OUTLINE = Object.freeze({
-  MIN_PROMPTS: 2,
+  MIN_PROMPTS: 1,
+  LIST_RETRIES: 6,
+  LIST_RETRY_MS: 2000,
+  COPIED_MS: 1200,
   PREVIEW_PROMPT_CHARS: 240,
   PREVIEW_REPLY_CHARS: 200,
   READING_INSET_PX: 16,

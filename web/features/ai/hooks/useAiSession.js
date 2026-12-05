@@ -1858,6 +1858,19 @@ export function useAiSession({
     });
   }, [sessionId]);
 
+  // One prompt's whole text by its CLI id; null when the host can't say (older host, other engine).
+  const promptText = useCallback(async (messageId) => {
+    const b = busRef.current;
+    if (!b || !messageId) return null;
+    const res = await new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => { if (settled) return; settled = true; clearTimeout(timer); resolve(v); };
+      const timer = setTimeout(() => done(null), HISTORY_TIMEOUT_MS);
+      b.emit("ai:rewind", { sessionId, action: "text", messageId }, done);
+    });
+    return res?.ok ? res.text : null;
+  }, [sessionId]);
+
   const listRewindPoints = useCallback(async () => {
     const b = busRef.current; // no store fallback — null (foreign bus not up) must wait, not hit the main machine
     if (!b) return null;
@@ -2002,6 +2015,7 @@ export function useAiSession({
     rewindToMessage,
     previewRewind,
     listRewindPoints,
+    promptText,
     forkAt,
     escalateMode,
     dismissBlocked

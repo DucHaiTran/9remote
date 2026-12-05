@@ -523,7 +523,7 @@ export default function WorkspaceLayout({ children }) {
     const holder = forHost && row.cwd ? (host.workspaces || []).find((w) => w.path && (row.cwd === w.path || row.cwd.startsWith(`${w.path}/`) || row.cwd.startsWith(`${w.path}\\`))) : null;
     const rawWs = rawWsIdOf(activeWorkspaceId, hostKey) || holder?.id || null;
     makeFleetActions(host, { onSelectSession: nav.handleSelectSession })
-      .createSession(null, rawWs && rawWs !== "_" ? rawWs : null, null, row.cwd || null, null, false, false, (result) => {
+      .createSession(row.name || null, rawWs && rawWs !== "_" ? rawWs : null, null, row.cwd || null, null, false, false, (result) => {
         if (!result?.success || !result.sessionId) return;
         if (resumeLine) useTerminalStore.getState().queueStartup(result.sessionId, resumeLine);
         if (agentId) useTerminalStore.getState().setSessionAgent(result.sessionId, agentId);

@@ -23,6 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CLAUDE_SESSION_ID_RE, isTypedTurn, textOf, liveTranscript } from "./claudeTranscript.js";
 import { findTranscript, transcriptCodeMode } from "./claudeSessionFile.js";
+import { PROMPT_TEXT_MAX } from "./constants.js";
 
 export { findTranscript, transcriptCodeMode };
 
@@ -60,6 +61,20 @@ export function listRewindPoints(cliSessionId) {
     });
   }
   return points;
+}
+
+/** The full text of one typed turn (the rewind list carries only its first 200 chars). */
+export function promptText(cliSessionId, messageId) {
+  const file = findTranscript(cliSessionId);
+  if (!file || typeof messageId !== "string" || !messageId) return null;
+  const { lines } = liveTranscript(file);
+  for (const line of lines) {
+    if (!line.includes(messageId)) continue;
+    let record;
+    try { record = JSON.parse(line); } catch { continue; }
+    if (record.uuid === messageId && isTypedTurn(record)) return textOf(record).slice(0, PROMPT_TEXT_MAX);
+  }
+  return null;
 }
 
 /**

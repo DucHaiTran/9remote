@@ -181,7 +181,7 @@ export function useSessionNavigation({
     const resumeLine = asUi ? null : applySkipPermissions(agent, row.resume);
     // Created unnamed on purpose: the agent names an auto-named terminal after
     // the conversation it runs, so the tab keeps following that chat's title.
-    createSession(null, null, activeWorkspaceId, row.cwd || null, (result) => {
+    createSession(row.name || null, null, activeWorkspaceId, row.cwd || null, (result) => {
       if (!result?.success) return alertCreateFailed(result?.error);
       if (!result.sessionId) return;
       if (resumeLine) useTerminalStore.getState().queueStartup(result.sessionId, resumeLine);

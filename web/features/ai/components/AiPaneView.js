@@ -21,7 +21,7 @@ import { ModeModal } from "./modals/ModeModal";
 import { DoctorModal } from "./modals/DoctorModal";
 import { TasksModal } from "./modals/TasksModal";
 import { RewindModal } from "./modals/RewindModal";
-import { PromptOutlineModal } from "./PromptOutline";
+import PromptDialog from "@/shared/components/ui/PromptDialog";
 import { AiPermissionCard } from "./cards/AiPermissionCard";
 import { AiBlockedCard } from "./cards/AiBlockedCard";
 import { AiQuestionCard } from "./cards/AiQuestionCard";
@@ -81,7 +81,7 @@ export const AiPaneView = memo(function AiPaneView({
   // New chat replaces (closes) the current one — one stray tap must not do that.
   const requestNewChat = useCallback(() => setConfirmNewChat(true), []);
 
-  const { sendPrompt, removeQueueItem, clearQueue, resolvePermission, stop, stopTask, runShell, rewindToMessage, previewRewind, listRewindPoints, forkAt, escalateMode, dismissBlocked, hasOlder, loadOlder, reload, hydrating, synced, hydrateFailed } = useAiSession({
+  const { sendPrompt, removeQueueItem, clearQueue, resolvePermission, stop, stopTask, runShell, rewindToMessage, previewRewind, listRewindPoints, promptText, forkAt, escalateMode, dismissBlocked, hasOlder, loadOlder, reload, hydrating, synced, hydrateFailed } = useAiSession({
     sessionId,
     engine,
     workspacePath,
@@ -111,7 +111,6 @@ export const AiPaneView = memo(function AiPaneView({
   const [promptCount, setPromptCount] = useState(0);
 
   // Prompt outline: a cluster button that lists every prompt and jumps to the one picked.
-  const outlineApiRef = useRef(null);
   const showOutlineButton = promptCount >= PROMPT_OUTLINE.MIN_PROMPTS;
   const setPermissionMode = useAiStore((s) => s.setPermissionMode);
 
@@ -199,7 +198,13 @@ export const AiPaneView = memo(function AiPaneView({
 
   // Fork: the host copies the conversation up to this prompt's reply into a new one, which
   // opens in a new chat tab on the same host — the original chat is left as it is.
-  const handleFork = useCallback(async (index) => {
+  // Every fork (a bubble's button, the prompt list) asks first, with a name for the new tab.
+  const [forkAsk, setForkAsk] = useState(null);
+  const handleFork = useCallback((index) => {
+    setForkAsk({ index, name: t("sessions.forkDefaultName", { name: sessionName || ENGINE_INFO[engine]?.label || engine }) });
+  }, [t, sessionName, engine]);
+  const runFork = useCallback(async ({ index, name }) => {
+    setForkAsk(null);
     const res = await forkAt(index);
     if (!res?.ok) {
       useAiStore.getState().addNotice(sessionId, { level: "error", content: res?.error || "Couldn't fork this chat." });
@@ -208,7 +213,7 @@ export const AiPaneView = memo(function AiPaneView({
     const st = useFleetStore.getState();
     const host = Object.values(st.hosts).find((h) => (h.sessions || []).some((x) => x.id === sessionId));
     useTerminalStore.getState().openConversation?.(
-      { resume: "fork", mode: "ui", agent: engine, sessionId: res.conversationId, cwd: res.cwd || workspacePath || null },
+      { resume: "fork", mode: "ui", agent: engine, sessionId: res.conversationId, cwd: res.cwd || workspacePath || null, name: name.trim() || null },
       host && host.key !== st.currentKey ? host.key : null
     );
     return true;
@@ -429,7 +434,9 @@ export const AiPaneView = memo(function AiPaneView({
         synced={synced}
         hydrateFailed={hydrateFailed}
         onReload={reload}
-        outlineApiRef={outlineApiRef}
+        outlineOpen={activeModal === "outline"}
+        onCloseOutline={() => setActiveModal(null)}
+        onPromptText={promptText}
         onOutlineCount={setPromptCount}
       />
 
@@ -579,12 +586,15 @@ export const AiPaneView = memo(function AiPaneView({
         />
       )}
 
-      {activeModal === "outline" && (
-        <PromptOutlineModal
-          entries={outlineApiRef.current?.entries || []}
-          activeId={outlineApiRef.current?.activeId}
-          onJump={(id) => outlineApiRef.current?.jump(id)}
-          onClose={() => setActiveModal(null)}
+      {forkAsk && (
+        <PromptDialog
+          title={t("sessions.forkTitle")}
+          value={forkAsk.name}
+          onChange={(name) => setForkAsk((f) => (f ? { ...f, name } : f))}
+          onSubmit={() => runFork(forkAsk)}
+          onClose={() => setForkAsk(null)}
+          confirmLabel={t("sessions.forkConfirm")}
+          placeholder={t("sessions.forkNamePlaceholder")}
         />
       )}
 
