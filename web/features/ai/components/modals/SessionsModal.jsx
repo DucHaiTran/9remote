@@ -71,8 +71,9 @@ export const SessionsModal = memo(function SessionsModal({
       .filter((s) => !q || (s.title || "").toLowerCase().includes(q) || (s.sessionId || "").toLowerCase().includes(q));
   }, [sessions, engine, query]);
 
+  // The tab's own conversation id wins; openSessionId is the host's guess (cwd match) and can name a second row.
   const isCurrentRow = (row) =>
-    (currentConvId && row.sessionId === currentConvId) || (currentSessionId && row.openSessionId === currentSessionId);
+    currentConvId ? row.sessionId === currentConvId : Boolean(currentSessionId && row.openSessionId === currentSessionId);
 
   // Bring this tab's row into view once the list is in.
   useEffect(() => {
