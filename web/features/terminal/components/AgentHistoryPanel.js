@@ -194,6 +194,7 @@ export default function AgentHistoryPanel({
                       <SessionIdLine
                         id={row.sessionId}
                         at={row.updatedAt}
+                    startedAt={row.startedAt}
                         meta={<>
                           {relativeAge(row.updatedAt, t)}
                           {row.size > 0 && ` · ${formatMegabytes(row.size)}`}

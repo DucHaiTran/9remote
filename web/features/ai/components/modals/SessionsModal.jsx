@@ -197,6 +197,7 @@ export const SessionsModal = memo(function SessionsModal({
                   <SessionIdLine
                     id={row.sessionId}
                     at={row.updatedAt}
+                    startedAt={row.startedAt}
                     meta={row.updatedAt ? <>
                       {relativeAge(row.updatedAt)}
                       {row.size > 0 && ` · ${formatMegabytes(row.size)}`}

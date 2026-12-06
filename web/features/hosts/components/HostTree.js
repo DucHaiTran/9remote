@@ -461,6 +461,9 @@ export default function HostTree({
                           cwd={cwdBySession?.[s.id] ?? s.cwd ?? s.workspacePath}
                           basePath={workspaceGitPath({ path: workspace?.path || null, items: sessions })}
                           homeDir={homeDir}
+                          sessionId={s.id}
+                          hostKey={host.key}
+                          refreshKey={host.statusMap?.[s.id]?.state}
                         />
                       </span>
                       {/* Row actions — the ExplorerRow door: text runs full width,

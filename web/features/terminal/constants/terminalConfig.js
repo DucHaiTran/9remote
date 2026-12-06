@@ -468,3 +468,8 @@ export const OVERFLOW_TIP = {
 // History rows: hold this long (touch) to open the row menu; moving farther cancels it (a scroll).
 export const HISTORY_ROW_LONG_PRESS_MS = 500;
 export const HISTORY_ROW_MOVE_TOLERANCE_PX = 10;
+
+// Session row's conversation info (last activity, size): re-ask while the host bus is
+// still opening, then refresh so the time and size keep up with a live chat.
+export const CONVERSATION_INFO_RETRY_MS = 2000;
+export const CONVERSATION_INFO_REFRESH_MS = 60000;

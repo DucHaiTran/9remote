@@ -231,6 +231,10 @@ function TerminalWorkspace({
     useTerminalStore.getState().setNewChatFor(handleNewChat);
     return () => useTerminalStore.getState().setNewChatFor(null);
   }, [handleNewChat]);
+  useEffect(() => {
+    useTerminalStore.getState().setCloseSessionFor(nav.handleDeleteSession);
+    return () => useTerminalStore.getState().setCloseSessionFor(null);
+  }, [nav.handleDeleteSession]);
   const filesRoot = rightPanelRoots[baseRoot] || baseRoot;
   // Mobile status strip: reveal a pane's cwd in the files tab. Stable across renders —
   // the strip is memoized and re-reading its own identity per render re-themed it.

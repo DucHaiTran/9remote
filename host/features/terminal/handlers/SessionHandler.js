@@ -6,7 +6,7 @@ import { createLogger } from "../../../lib/logger.js";
 
 const capsLogger = createLogger("terminal");
 import { detectAgentClis, agentRenameCommand, agentIdFromProcess } from "../agentCatalog.js";
-import { listAgentSessions, matchLiveSessions, conversationTitle, conversationSize, deleteAgentSession, searchAgentSessions } from "../agentHistory.js";
+import { listAgentSessions, matchLiveSessions, conversationTitle, conversationRow, deleteAgentSession, searchAgentSessions } from "../agentHistory.js";
 import { getLiveConversations, forgetSession, claimResumedConversation, getConversation, getSessionAgent, setSessionAgent } from "../statusManager.js";
 import { setSessionMode, sendTerminalInput, CLEAR_LINE, deleteSessionConversation } from "../sessionMode.js";
 import { engineFromAgent } from "../conversationModes.js";
@@ -468,8 +468,8 @@ export function setupSessionHandlers(socket, io, sessions, workspaces, sessionWo
     const conversationId = ai?.cliSessionId || ai?.threadId || conv?.id || null;
     const agent = ai?.engine || engineFromAgent(conv?.agent || getSessionAgent(sessionId)) || null;
     const cwd = ai?.cwd || session?.cwd || session?.workspacePath;
-    const size = conversationId ? await conversationSize(agent, conversationId, cwd) : 0;
-    callback?.({ success: true, conversationId, size });
+    const row = conversationId ? await conversationRow(agent, conversationId, cwd) : null;
+    callback?.({ success: true, conversationId, agent, size: row?.size || 0, updatedAt: row?.updatedAt || 0, startedAt: row?.startedAt || 0, cost: row?.cost || 0 });
   });
 
   // Claim conversation immediately on resume rather than waiting for first CLI hook.

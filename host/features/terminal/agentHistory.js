@@ -130,6 +130,11 @@ function mtimeMs(filePath) {
   try { return fs.statSync(filePath).mtimeMs; } catch { return 0; }
 }
 
+// When the file was created (the session's start for one-file-per-session agents); 0 when the FS keeps none.
+function birthtimeMs(filePath) {
+  try { return fs.statSync(filePath).birthtimeMs || 0; } catch { return 0; }
+}
+
 function fileSizeBytes(filePath) {
   try { return fs.statSync(filePath).size; } catch { return 0; }
 }
@@ -194,9 +199,11 @@ function parseClaude(filePath) {
   let title = "";
   let headCustom = "";
   let headAi = "";
+  let startedAt = 0;
   for (const line of readLines(filePath, HISTORY.HEAD_LINES)) {
     const rec = parseJson(line);
     if (!rec) continue;
+    if (!startedAt && rec.timestamp) startedAt = Date.parse(rec.timestamp) || 0;
     if (rec.type === "custom-title") headCustom = cleanTitle(rec.customTitle);
     else if (rec.type === "ai-title" && !headAi) headAi = cleanTitle(rec.aiTitle);
     else if (rec.type === "user" && !title && rec.isMeta !== true) {
@@ -209,7 +216,8 @@ function parseClaude(filePath) {
   return {
     sessionId: path.basename(filePath, ".jsonl"),
     title: tail.custom || headCustom || tail.ai || headAi || title,
-    cost: tail.cost
+    cost: tail.cost,
+    startedAt
   };
 }
 
@@ -657,7 +665,8 @@ function hermesDbRows(cwd) {
       sessionId: r.id,
       title: cleanTitle(r.title),
       cwd,
-      updatedAt: (r.started_at || 0) * 1000
+      updatedAt: (r.started_at || 0) * 1000,
+      startedAt: (r.started_at || 0) * 1000
     }));
   } catch {
     return [];
@@ -700,6 +709,7 @@ function byNewest(rows, source, cwd) {
       title: row.title || "",
       cwd: row.cwd || cwd,
       updatedAt: row.updatedAt || mtimeMs(row.filePath),
+      startedAt: row.startedAt || (row.filePath ? birthtimeMs(row.filePath) : 0),
       size: row.size ?? (row.filePath ? fileSizeBytes(row.filePath) : 0),
       cost: row.cost || 0,
       resume: resumeCommand(source.id, row.sessionId),
@@ -717,12 +727,17 @@ export function conversationTitle(agent, conversationId, cwd) {
 }
 
 /** A conversation's transcript size in bytes, from the folder's (cached) history list; 0 if not listed. */
-export async function conversationSize(agent, conversationId, cwd) {
-  if (!agent || !conversationId || !cwd) return 0;
+// The history row of one conversation (size, last activity, start, cost), or null.
+export async function conversationRow(agent, conversationId, cwd) {
+  if (!agent || !conversationId || !cwd) return null;
   const find = () => cache.get(cwd)?.rows.find((r) => r.agent === agent && r.sessionId === conversationId);
   if (!find()) await listAgentSessions({ cwd });
   if (!find()) await listAgentSessions({ cwd, fresh: true });
-  return find()?.size || 0;
+  return find() || null;
+}
+
+export async function conversationSize(agent, conversationId, cwd) {
+  return (await conversationRow(agent, conversationId, cwd))?.size || 0;
 }
 
 const cache = new Map();
@@ -958,6 +973,7 @@ export async function searchAgentSessions({ query, limit = HISTORY.SEARCH_LIMIT 
       snippet,
       cwd,
       updatedAt: mtimeMs(filePath),
+      startedAt: parsed?.startedAt || birthtimeMs(filePath),
       size: fileSizeBytes(filePath),
       cost: parsed?.cost || 0,
       resume: resumeCommand(source.id, sessionId),

@@ -345,6 +345,7 @@ const AiEmptyState = memo(function AiEmptyState({ engine, engineMeta, workspaceP
                     <SessionIdLine
                       id={row.sessionId}
                       at={row.updatedAt}
+                    startedAt={row.startedAt}
                       meta={<>
                         {relativeAge(row.updatedAt)}
                         {row.size > 0 && ` · ${formatMegabytes(row.size)}`}

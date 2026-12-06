@@ -62,10 +62,28 @@ export function formatUsd(amount) {
 
 const pad2 = (n) => String(n).padStart(2, "0");
 
+// The local day of a moment: "04/12/2026" (dd/MM/yyyy); "" when unknown.
+export function formatDate(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
+
 // Exact local time of a moment: "16:56:37 04/12/2026" (HH:mm:ss dd/MM/yyyy); "" when unknown.
 export function formatDateTime(ms) {
   if (!ms) return "";
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return "";
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
+
+// Compact last-activity stamp for a list row: "14:05" today, "05/12 14:05" before.
+export function formatShortTime(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
+  const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  if (d.toDateString() === new Date().toDateString()) return hm;
+  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} ${hm}`;
 }

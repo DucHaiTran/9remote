@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight } from "@/shared/components/ui/Icon";
+import { ArrowLeftRight, X } from "@/shared/components/ui/Icon";
+import { connOf } from "@/shared/transport/hostConn";
+import { formatDateTime, formatMegabytes } from "@/shared/utils/formatters";
+import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
@@ -19,7 +22,11 @@ export default function RecentSessionsButton({ className = "", size = 16 }) {
   const hosts = useFleetStore((s) => s.hosts);
   const currentKey = useFleetStore((s) => s.currentKey);
   const [open, setOpen] = useState(false);
+  // Each row's conversation (last activity, size), asked of its host when the list opens.
+  const [info, setInfo] = useState({});
   const ref = useRef(null);
+  // Close only: the terminal goes, its conversation stays in history.
+  const [closing, setClosing] = useState(null);
 
   useEffect(() => {
     if (!open) return;
@@ -42,6 +49,17 @@ export default function RecentSessionsButton({ className = "", size = 16 }) {
     }
     return out;
   }, [recentIds, hosts]);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    for (const { s, host } of rows) {
+      connOf(host.key).bus?.emit("getSessionConversationInfo", { sessionId: s.id }, (res) => {
+        if (live && res?.success && res.conversationId) setInfo((m) => ({ ...m, [s.id]: res }));
+      });
+    }
+    return () => { live = false; };
+  }, [open, rows]);
 
   if (!jumpToSession || !rows.length) return null;
 
@@ -68,24 +86,51 @@ export default function RecentSessionsButton({ className = "", size = 16 }) {
           {rows.map((row) => {
             const v = statusVisual(row.status?.state || "idle");
             const sub = [row.host.key !== currentKey ? row.host.label || row.host.key : null, row.wsName].filter(Boolean).join(" · ");
+            const conv = info[row.s.id];
+            const meta = conv ? [formatDateTime(conv.updatedAt), formatMegabytes(conv.size)].filter(Boolean).join(" · ") : "";
             return (
-              <button
+              <div
                 key={row.s.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => pick(row)}
-                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-brand text-left hover:bg-surface-2 active:bg-surface-2"
+                onKeyDown={(e) => { if (e.key === "Enter") pick(row); }}
+                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-brand text-left cursor-pointer hover:bg-surface-2 active:bg-surface-2"
               >
                 <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 term-dot ${v.cls}`} style={{ background: v.dot }} />
                 <SessionAgentIcon sessionId={row.s.id} agent={agentBySession?.[row.s.id] ?? row.s.agent} tool={row.status?.tool} fg={row.status?.fg} />
                 <span className="flex-1 min-w-0 flex flex-col">
                   <span className="text-xs text-text truncate">{row.s.name || t("terminal.defaultName")}</span>
                   {sub && <span className="text-[10px] text-text-subtle truncate">{sub}</span>}
+                  {meta && <span className="font-mono text-[10px] text-text-subtle truncate tabular-nums">{meta}</span>}
                 </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    vibrate();
+                    setOpen(false);
+                    setClosing(row.s);
+                  }}
+                  className="shrink-0 p-1 rounded-[4px] text-danger hover:bg-danger/10 transition-colors"
+                  title={t("sessions.closeOnlyTitle")}
+                  aria-label={t("sessions.closeOnlyTitle")}
+                >
+                  <X size={14} />
+                </button>
+              </div>
             );
           })}
         </div>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(closing)}
+        onClose={() => setClosing(null)}
+        onConfirm={() => useTerminalStore.getState().closeSessionFor?.(closing.id)}
+        title={t("sessions.closeOnlyTitle")}
+        message={t("sessions.closeOnlyMessage", { name: closing?.name || t("terminal.defaultName") })}
+        confirmText={t("common.close")}
+      />
     </div>
   );
 }

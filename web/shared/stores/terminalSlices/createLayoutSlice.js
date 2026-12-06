@@ -68,6 +68,9 @@ export const createLayoutSlice = (set, get) => ({
   // Turns a tab into an empty chat of its engine (TerminalWorkspace's handleNewChat).
   newChatFor: null,
   setNewChatFor: (fn) => set({ newChatFor: fn }),
+  // Closes a terminal on any host, history kept (useSessionNavigation's handleDeleteSession).
+  closeSessionFor: null,
+  setCloseSessionFor: (fn) => set({ closeSessionFor: fn }),
   touchRecentSession: (id) => set((state) => {
     if (!id || state.recentSessionIds[0] === id) return state;
     return { recentSessionIds: [id, ...state.recentSessionIds.filter((x) => x !== id)].slice(0, RECENT_SESSIONS_MAX) };
