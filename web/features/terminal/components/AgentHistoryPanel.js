@@ -194,7 +194,7 @@ export default function AgentHistoryPanel({
                       <SessionIdLine
                         id={row.sessionId}
                         at={row.updatedAt}
-                    startedAt={row.startedAt}
+                        startedAt={row.startedAt}
                         meta={<>
                           {relativeAge(row.updatedAt, t)}
                           {row.size > 0 && ` · ${formatMegabytes(row.size)}`}
@@ -225,7 +225,7 @@ export default function AgentHistoryPanel({
                     <button
                       onClick={(e) => { e.stopPropagation(); handleDelete(row, openId); }}
                       disabled={!connected}
-                      className={`absolute right-1 top-1/2 -translate-y-1/2 pl-1.5 pr-0.5 rounded-[4px] bg-surface-2 hover:bg-danger/10 transition-colors ${openId ? "text-danger opacity-100" : "text-text-subtle group-hover:text-danger opacity-0 group-hover:opacity-100"}`}
+                      className={`flex-shrink-0 p-0.5 rounded-[4px] hover:bg-danger/10 transition-colors ${openId ? "text-danger opacity-100" : "text-text-subtle group-hover:text-danger opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-60"}`}
                       title={openId ? t("sessions.deleteHistoryClose") : t("agentHistory.delete")}
                       aria-label={t("agentHistory.delete")}
                     >

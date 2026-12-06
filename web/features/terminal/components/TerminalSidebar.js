@@ -13,6 +13,7 @@ import { useI18n } from "@/shared/i18n";
 import { usePwaInstallStore } from "@/shared/stores/pwaInstallStore";
 import { vibrate } from "@/shared/utils/vibration";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
+import WebVersionBadge from "@/shared/components/ui/WebVersionBadge";
 import PromptDialog from "@/shared/components/ui/PromptDialog";
 import useClampedMenu from "@/shared/hooks/useClampedMenu";
 import { SIDEBAR_WIDTH } from "../constants/terminalConfig";
@@ -220,6 +221,7 @@ function TerminalSidebar({
         >
           <img src="/icon-192.png" alt="9Remote" draggable={false} className="w-4 h-4 rounded-[4px] object-contain flex-shrink-0 pointer-events-none select-none" />
           <span className="text-[13px] font-semibold text-text truncate">9Remote</span>
+          <WebVersionBadge className="text-[9px] leading-none px-1.5 py-0.5" />
         </button>
         <div className="flex items-center gap-0.5 flex-shrink-0">
           {/* Add another machine — kept here in the brand row, not down in the tree. */}
