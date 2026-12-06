@@ -241,6 +241,8 @@ export default {
   terminal: {
   quotaNoData: "No quota data",
   quotaUsageTitle: "usage",
+  quotaHostAccount: "account on host {host}",
+  quotaStale: "Showing the last value from {time}",
     back: "戻る",
     menu: "メニュー",
     newTerminal: "新しいターミナル",

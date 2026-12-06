@@ -18,6 +18,7 @@ import {
 import StatusBar from "@/shared/components/ui/StatusBar";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useConnectionStore } from "@/shared/stores/connectionStore";
+import { useFleetStore } from "@/shared/stores/fleetStore";
 import { connOf, useHostConn, useSessionStatus } from "@/shared/transport/hostConn";
 import { useNotificationStore } from "@/shared/stores/notificationStore";
 import { useWorkspaceGit } from "@/features/terminal/hooks/useWorkspaceGit";
@@ -51,11 +52,19 @@ function FadeSlot({ pages, activeKey }) {
   );
 }
 
+// Name of the host whose account a quota belongs to (null = the viewed host).
+function useHostLabel(hostKey) {
+  return useFleetStore((s) => {
+    const h = s.hosts?.[hostKey || s.currentKey];
+    return h?.label || h?.key || "";
+  });
+}
+
 // The running CLI's 5h quota — the only window worth a phone-width slot, since the
 // question it answers is "do I still have quota right now".
-function useSessionQuota(sessionId, busRef) {
+function useSessionQuota(sessionId, busRef, hostKey) {
   const agentId = useTerminalStore((s) => s.agentBySession[sessionId]) || "";
-  const quota = useQuota(busRef, { enabled: !!agentId });
+  const quota = useQuota(busRef, { enabled: !!agentId, hostKey });
   const provider = agentId ? quota?.providers?.[agentId] : null;
   if (!provider || provider.status !== "ok" || !provider.session) return null;
   return { agentId, usedPct: provider.session.usedPercent };
@@ -80,13 +89,14 @@ function useRotatingPage(pageCount, { pinnedIndex = -1, paused = false } = {}) {
 // Mobile strip above the keyboard input, shown only while the soft keyboard is closed.
 // Width is scarce: branch + changed stay pinned on the left, and the right slot
 // alternates between the cwd's leaf folder and the running CLI's 5h quota.
-export const MobileStatusStrip = memo(function MobileStatusStrip({ sessionId, fileBus, busRef, onReveal, workspacePath = null }) {
+export const MobileStatusStrip = memo(function MobileStatusStrip({ sessionId, fileBus, busRef, onReveal, workspacePath = null, hostKey = null }) {
   const cwd = useTerminalStore((s) => s.cwdBySession[sessionId]) || "";
   const { branch } = useWorkspaceGit(cwd, fileBus, { enabled: !!cwd });
   // Counts come from the workspace's single shared snapshot; a cwd inside a nested
   // repo reads that repo's number, not the whole workspace's.
   const { count, perRepo } = useWorkspaceChangedCount(workspacePath || cwd, fileBus, { enabled: !!cwd });
-  const quota = useSessionQuota(sessionId, busRef);
+  const quota = useSessionQuota(sessionId, busRef, hostKey);
+  const hostLabel = useHostLabel(hostKey);
   const [paused, setPaused] = useState(false);
 
   // The last two segments name the folder and its parent — a lone leaf is cryptic,
@@ -122,7 +132,7 @@ export const MobileStatusStrip = memo(function MobileStatusStrip({ sessionId, fi
       key: "quota",
       node: (
         // Tapping parks the slot on the path page for one rotation cycle
-        <button type="button" onClick={() => setPaused(true)} className="flex items-center gap-1.5 flex-shrink-0">
+        <button type="button" onClick={() => setPaused(true)} className="flex items-center gap-1.5 flex-shrink-0" title={hostLabel || undefined}>
           <img src={agentIconUrl(quota.agentId)} alt="" width={11} height={11} draggable={false} className={`w-[11px] h-[11px] object-contain ${AGENT_ICON_CLS}`} />
           <span className="w-8 h-[4px] rounded-full bg-text-muted/20 overflow-hidden">
             <span
@@ -191,7 +201,8 @@ function TerminalStatusBar({
   const busRef = connBusRef;
   const fileBus = connFileBus;
   const sessionState = propState || storeState || "idle";
-  const quota = useQuota(busRef);
+  const quota = useQuota(busRef, { hostKey });
+  const hostLabel = useHostLabel(hostKey);
 
   const agentId = useTerminalStore((s) => (s.agentBySession || {})[sessionId]) || "";
   const displayTitle = sessionName || "—";
@@ -249,7 +260,7 @@ function TerminalStatusBar({
       )}
       </>}
       right={<>
-        <QuotaSegments quota={quota} />
+        <QuotaSegments quota={quota} hostLabel={hostLabel} />
         {(conn.platform || platform) && (
           <span className="uppercase tracking-wide">{PLATFORM_LABEL[conn.platform || platform] || conn.platform || platform}</span>
         )}

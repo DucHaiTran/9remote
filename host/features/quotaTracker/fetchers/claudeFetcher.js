@@ -75,6 +75,6 @@ export async function fetchClaudeQuota() {
       weekly: mapWindow(data.seven_day, WEEKLY_WINDOW_MINUTES)
     });
   } catch (e) {
-    return makeResult("claude", "error", e.message);
+    return { ...makeResult("claude", "error", e.message), httpStatus: e.status || null, retryAfterMs: e.retryAfterMs || 0 };
   }
 }

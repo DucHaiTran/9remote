@@ -61,7 +61,7 @@ function WindowRow({ label, window: w }) {
   );
 }
 
-function ProviderPopover({ p, onClose }) {
+function ProviderPopover({ p, hostLabel, onClose }) {
   const ref = useRef(null);
   const { t } = useI18n();
   useEffect(() => {
@@ -80,20 +80,25 @@ function ProviderPopover({ p, onClose }) {
       ref={ref}
       className="absolute bottom-full right-0 mb-2 z-50 w-64 p-3 rounded-brand-lg bg-surface-2 border border-border shadow-lg text-[11px] flex flex-col gap-2"
     >
-      <div className="font-medium">{PROVIDER_LABELS[p.provider] || p.provider}</div>
+      <div className="font-medium">
+        {PROVIDER_LABELS[p.provider] || p.provider}
+        {hostLabel && <span className="font-normal text-text-subtle"> · {t("terminal.quotaHostAccount", { host: hostLabel })}</span>}
+      </div>
       {WINDOW_LABELS.map(([key, label]) => <WindowRow key={key} label={label} window={p[key]} />)}
       {(p.buckets || []).map((b) => <WindowRow key={b.name} label={b.name} window={b} />)}
       {!p.session && !p.weekly && !p.monthly && !(p.buckets || []).length && (
         <div className="text-text-muted">{p.error || t("terminal.quotaNoData")}</div>
       )}
       {p.error && (p.session || p.weekly || p.monthly) && (
-        <div className="text-text-subtle border-t border-border-subtle pt-1.5">{p.error}</div>
+        <div className="text-text-subtle border-t border-border-subtle pt-1.5">
+          {p.error}{p.stale && p.updatedAt ? ` · ${t("terminal.quotaStale", { time: formatReset(p.updatedAt) })}` : ""}
+        </div>
       )}
     </div>
   );
 }
 
-export default function QuotaSegments({ quota }) {
+export default function QuotaSegments({ quota, hostLabel = "" }) {
   const [openProvider, setOpenProvider] = useState(null);
   const { t } = useI18n();
   if (!quota?.providers) return null;
@@ -114,14 +119,14 @@ export default function QuotaSegments({ quota }) {
               type="button"
               className="flex items-center gap-1.5 px-1.5 py-0.5 rounded-[2px] hover:bg-white/10 transition-colors"
               onClick={() => setOpenProvider(openProvider === p.provider ? null : p.provider)}
-              title={`${PROVIDER_LABELS[p.provider] || p.provider} ${t("terminal.quotaUsageTitle")}`}
+              title={`${PROVIDER_LABELS[p.provider] || p.provider} ${t("terminal.quotaUsageTitle")}${hostLabel ? ` · ${t("terminal.quotaHostAccount", { host: hostLabel })}` : ""}`}
             >
               <ProviderLogo provider={p.provider} />
               <MiniBar usedPct={preview.usedPercent} />
               <span className="tabular-nums">{Math.round(preview.usedPercent)}%</span>
             </button>
             {openProvider === p.provider && (
-              <ProviderPopover p={p} onClose={() => setOpenProvider(null)} />
+              <ProviderPopover p={p} hostLabel={hostLabel} onClose={() => setOpenProvider(null)} />
             )}
           </span>
         );

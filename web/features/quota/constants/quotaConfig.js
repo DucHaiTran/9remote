@@ -1,6 +1,9 @@
 // Quota tracker display config — provider labels, urgency thresholds, poll cadence.
 
-export const QUOTA_POLL_MS = 60000; // matches agent-side QUOTA_TTL_MS
+export const QUOTA_POLL_MS = 300000; // matches host-side QUOTA_TTL_MS; a cached answer younger than this is reused
+export const QUOTA_CHECK_MS = 30000; // how often the cache's age is checked (no request unless stale)
+export const QUOTA_INFLIGHT_MS = 30000; // a request unanswered this long no longer blocks a new one
+export const QUOTA_STORAGE_KEY = "9remote:quotaByHost";
 
 export const PROVIDER_LABELS = {
   claude: "Claude",

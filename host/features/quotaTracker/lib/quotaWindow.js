@@ -31,7 +31,12 @@ export function makeResult(provider, status, error = null, windows = {}) {
 
 export async function fetchJson(url, options = {}) {
   const res = await fetch(url, { signal: AbortSignal.timeout(options.timeoutMs ?? 10_000), ...options });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`);
+    err.status = res.status;
+    err.retryAfterMs = (Number(res.headers.get("retry-after")) || 0) * 1000;
+    throw err;
+  }
   return res.json();
 }
 

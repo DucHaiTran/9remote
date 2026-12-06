@@ -323,6 +323,8 @@ export default {
   terminal: {
   quotaNoData: "No quota data",
   quotaUsageTitle: "usage",
+  quotaHostAccount: "tài khoản trên host {host}",
+  quotaStale: "Đang hiện số cũ lúc {time}",
     back: "Quay lại",
     menu: "Menu",
     newTerminal: "Terminal mới",

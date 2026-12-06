@@ -241,6 +241,8 @@ export default {
   terminal: {
   quotaNoData: "No quota data",
   quotaUsageTitle: "usage",
+  quotaHostAccount: "account on host {host}",
+  quotaStale: "Showing the last value from {time}",
     back: "返回",
     menu: "菜单",
     newTerminal: "新建终端",

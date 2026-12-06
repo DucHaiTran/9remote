@@ -1,6 +1,8 @@
 // Quota tracker tunables — endpoints, timeouts, cache TTL, window lengths.
 
-export const QUOTA_TTL_MS = 60_000; // cache aggregate result; web polls at the same cadence
+export const QUOTA_TTL_MS = 300_000; // cache aggregate result; web polls at the same cadence
+// After a provider answers HTTP 429, leave it alone this long (unless it sent Retry-After).
+export const QUOTA_RATE_LIMIT_BACKOFF_MS = 900_000;
 export const API_TIMEOUT_MS = 10_000;
 
 export const SESSION_WINDOW_MINUTES = 300; // 5h rolling window (Claude/Codex/Kimi)
