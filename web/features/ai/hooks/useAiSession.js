@@ -1578,6 +1578,18 @@ export function useAiSession({
           peekMissRef.current = 0;
           return;
         }
+        // Host idle but the pane is behind (the tail, turn_complete included, lost on a
+        // dropped carrier): the host's flag is the truth — close the turn now instead of
+        // waiting on a catch-up that a flaky link can keep failing, then pull the tail.
+        if (res?.ok && res.isTurnRunning === false && behind
+          && useAiStore.getState().bySession[sessionId]?.isTurnRunning) {
+          termLog("ai-hydrate", "silence probe: host idle, pane behind → close turn + catch up", { sessionId, have: appliedSeqRef.current, host: res.seq });
+          useAiStore.getState().setTurnRunning(sessionId, false);
+          peekMissRef.current = 0;
+          if (res.epoch != null && res.epoch === logEpochRef.current) laneRef.current?.request("gap");
+          else laneRef.current?.request("hydrate");
+          return;
+        }
         if (!behind) {
           peekMissRef.current = 0;
           silenceNeedRef.current = Math.min(silenceNeedRef.current * 2, SILENCE_PEEK_MAX_MS);
