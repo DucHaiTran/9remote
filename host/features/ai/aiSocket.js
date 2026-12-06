@@ -18,6 +18,7 @@ import { rewindSupport, unsupportedReason, resolveRewindTarget } from "./rewind.
 import { listRewindPoints, rewindable, previewRewind, applyRewind } from "./opencodeRewind.js";
 import * as claudeRewind from "./claudeRewind.js";
 import * as codexRewind from "./codexRewind.js";
+import { conversationUsage, compareModes } from "./claudeUsage.js";
 
 const logger = createLogger("ai");
 
@@ -651,6 +652,22 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
     const conversationId = claudeRewind.forkConversation(session.cliSessionId, before);
     if (!conversationId) return cb?.({ ok: false, error: "This chat can't be forked yet — send a message first." });
     cb?.({ ok: true, conversationId, cwd: session.cwd || null });
+  });
+
+  // Token use per prompt and the project's Code Mode vs normal comparison, from the transcripts (claude only).
+  const usageConversation = (sessionId) => {
+    const session = manager.getSession(sessionId);
+    return session?.engine === AI_ENGINES.CLAUDE && session.cliSessionId ? session.cliSessionId : null;
+  };
+  socket.on(AI_SOCKET_EVENTS.USAGE, ({ sessionId } = {}, cb) => {
+    const convId = usageConversation(sessionId);
+    const usage = convId ? conversationUsage(convId) : null;
+    cb?.(usage ? { ok: true, ...usage } : { ok: false });
+  });
+  socket.on(AI_SOCKET_EVENTS.USAGE_COMPARE, ({ sessionId } = {}, cb) => {
+    const convId = usageConversation(sessionId);
+    const compare = convId ? compareModes(convId) : null;
+    cb?.(compare ? { ok: true, ...compare } : { ok: false });
   });
 
   socket.on(AI_SOCKET_EVENTS.REWIND, async ({ sessionId, action = "list", messageId, index, files = true }, cb) => {

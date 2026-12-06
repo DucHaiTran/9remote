@@ -21,6 +21,8 @@ import { ModeModal } from "./modals/ModeModal";
 import { DoctorModal } from "./modals/DoctorModal";
 import { TasksModal } from "./modals/TasksModal";
 import { RewindModal } from "./modals/RewindModal";
+import { TokenUsageModal } from "./modals/TokenUsageModal";
+import { useAiUsageStore } from "../lib/usageStore";
 import PromptDialog from "@/shared/components/ui/PromptDialog";
 import { AiPermissionCard } from "./cards/AiPermissionCard";
 import { AiBlockedCard } from "./cards/AiBlockedCard";
@@ -81,7 +83,7 @@ export const AiPaneView = memo(function AiPaneView({
   // New chat replaces (closes) the current one — one stray tap must not do that.
   const requestNewChat = useCallback(() => setConfirmNewChat(true), []);
 
-  const { sendPrompt, removeQueueItem, clearQueue, resolvePermission, stop, stopTask, runShell, rewindToMessage, previewRewind, listRewindPoints, promptText, forkAt, escalateMode, dismissBlocked, hasOlder, loadOlder, reload, hydrating, synced, hydrateFailed } = useAiSession({
+  const { sendPrompt, removeQueueItem, clearQueue, resolvePermission, stop, stopTask, runShell, rewindToMessage, previewRewind, listRewindPoints, promptText, getUsage, getUsageCompare, forkAt, escalateMode, dismissBlocked, hasOlder, loadOlder, reload, hydrating, synced, hydrateFailed } = useAiSession({
     sessionId,
     engine,
     workspacePath,
@@ -109,6 +111,14 @@ export const AiPaneView = memo(function AiPaneView({
   const hasMessages = useAiStore((s) => (s.bySession[sessionId]?.messages?.length || 0) > 0);
   // Prompts in the whole conversation, reported by the list (it joins the host's list with the loaded tail).
   const [promptCount, setPromptCount] = useState(0);
+  // Token usage per prompt from the transcript: read when the chat settles, after every turn.
+  const refreshUsage = useCallback(async () => {
+    if (engine !== "claude") return;
+    const usage = await getUsage();
+    if (usage) useAiUsageStore.getState().setUsage(sessionId, usage);
+  }, [engine, getUsage, sessionId]);
+  useEffect(() => { if (synced && !isTurnRunning) refreshUsage(); }, [synced, isTurnRunning, promptCount, refreshUsage]);
+  const openUsage = useCallback(() => setActiveModal("usage"), []);
 
   // Prompt outline: a cluster button that lists every prompt and jumps to the one picked.
   const showOutlineButton = promptCount >= PROMPT_OUTLINE.MIN_PROMPTS;
@@ -437,6 +447,7 @@ export const AiPaneView = memo(function AiPaneView({
         outlineOpen={activeModal === "outline"}
         onCloseOutline={() => setActiveModal(null)}
         onPromptText={promptText}
+        onOpenUsage={engine === "claude" ? openUsage : null}
         onOutlineCount={setPromptCount}
       />
 
@@ -507,7 +518,16 @@ export const AiPaneView = memo(function AiPaneView({
         isDesktop={isDesktop}
         onModeChange={handleModeChange}
         onNewChat={requestNewChat}
+        onOpenUsage={engine === "claude" ? openUsage : null}
       />
+      {activeModal === "usage" && (
+        <TokenUsageModal
+          sessionId={sessionId}
+          onRefresh={refreshUsage}
+          getUsageCompare={getUsageCompare}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
 
       {/* Modals. Skills/MCP lost their status-bar buttons but keep the slash entries
           (/skills, /mcp), so the panes stay mounted. */}

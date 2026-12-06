@@ -6,9 +6,11 @@ import { useConnectionStore } from "@/shared/stores/connectionStore";
 import { useLiveSessionIds } from "@/shared/transport/hostConn";
 import { MessageBubble } from "./MessageBubble";
 import { AiTurn } from "./AiTurn";
-import { ENGINE_INFO, STARTER_PROMPTS, RECENT_IMAGE_TURNS, PROMPT_OUTLINE } from "../constants";
+import { ENGINE_INFO, STARTER_PROMPTS, RECENT_IMAGE_TURNS, PROMPT_OUTLINE, TOKEN_USAGE } from "../constants";
 import { promptEntries, mergeOutline } from "../lib/promptOutline";
 import { PromptOutlineModal } from "./PromptOutline";
+import { PromptUsageLine } from "./PromptUsageLine";
+import { useAiUsageStore, promptUsageFromEnd } from "../lib/usageStore";
 import { ArrowDown, Check, Loader2, Pencil, History, Trash2 } from "@/shared/components/ui/Icon";
 import { useConversationDelete, openDeleteTarget } from "@/features/terminal/hooks/useConversationDelete";
 import { describeLive, estimateTurnTokens, countTurnChanges, formatTokens } from "../lib/liveStatus";
@@ -61,6 +63,17 @@ function formatDuration(ms) {
   if (h > 0) return `${h}h ${m}m ${pad2(s)}s`;
   if (m > 0) return `${m}m ${pad2(s)}s`;
   return `${s}s`;
+}
+
+// Tokens per second over the last TOKEN_USAGE.LIVE_RATE_WINDOW_MS of samples (mutates `samples`).
+function liveRate(samples, now, tokens) {
+  const last = samples[samples.length - 1];
+  if (!last || last.tokens !== tokens || now - last.at >= 1000) samples.push({ at: now, tokens });
+  while (samples.length > 2 && now - samples[0].at > TOKEN_USAGE.LIVE_RATE_WINDOW_MS) samples.shift();
+  const first = samples[0];
+  const span = now - first.at;
+  if (span < TOKEN_USAGE.LIVE_RATE_MIN_SPAN_MS) return 0;
+  return Math.max(0, (tokens - first.tokens) / (span / 1000));
 }
 
 function tokenReadout(outputTokens) {
@@ -131,13 +144,23 @@ const AiTurnStatus = memo(function AiTurnStatus({ sessionId, engine = "", hydrat
   const turnOutput = Math.max(0, (stats?.outputTokens || 0) - (turnBaseline?.outputTokens || 0));
 
   const [now, setNow] = useState(Date.now());
+  // Output speed over the last few seconds, sampled on the clock tick from the store.
+  const [rate, setRate] = useState(0);
 
   useEffect(() => {
     if (!isTurnRunning) return;
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [isTurnRunning]);
+    const samples = [];
+    const timer = setInterval(() => {
+      const at = Date.now();
+      setNow(at);
+      const s = useAiStore.getState().bySession[sessionId];
+      const tokens = Math.max(0, (s?.stats?.outputTokens || 0) - (s?.turnBaseline?.outputTokens || 0))
+        + estimateTurnTokens(s?.messages || EMPTY_MESSAGES);
+      setRate(liveRate(samples, at, tokens));
+    }, 1000);
+    return () => { clearInterval(timer); setRate(0); };
+  }, [isTurnRunning, sessionId]);
 
   // Freeze summary against the live clock so resumed panes continue from host values.
   const [finished, setFinished] = useState(null);
@@ -205,7 +228,10 @@ const AiTurnStatus = memo(function AiTurnStatus({ sessionId, engine = "", hydrat
           <span className="text-text-muted/60"> · </span>
           {formatDuration(now - (turnStartedAt || now))}
         </span>
-        <span className="shrink-0">{tokenReadout(liveOutput)}</span>
+        <span className="shrink-0">
+          {tokenReadout(liveOutput)}
+          {rate > 0 && <><span className="text-text-muted/60"> · </span>{Math.round(rate)} tok/s</>}
+        </span>
       </span>
     </div>
   );
@@ -390,6 +416,7 @@ export const AiMessagesList = memo(function AiMessagesList({
   outlineOpen = false,
   onCloseOutline = null,
   onPromptText = null,
+  onOpenUsage = null,
   onOutlineCount = null
 }) {
   const scrollRef = useRef(null);
@@ -470,6 +497,7 @@ export const AiMessagesList = memo(function AiMessagesList({
   }, [onListRewindPoints, engine, sessionId, promptCount, rewind?.ok, rewind?.supported, rewindRetry]);
 
   const canRewind = Boolean(rewind?.ok);
+  const usage = useAiUsageStore((s) => s.bySession[sessionId]);
 
   // Turn index counted from thread end so host and client agree regardless of paging.
   const rewindIndex = useMemo(() => {
@@ -885,6 +913,7 @@ export const AiMessagesList = memo(function AiMessagesList({
                     fileBus={fileBus}
                     showImages={turnIdx >= imagesFromTurn}
                   />
+                  {!isLiveTurn(turn) && <PromptUsageLine usage={promptUsageFromEnd(usage, rewindIndex.get(first.id))} />}
                 </div>
               );
             })}
@@ -900,6 +929,8 @@ export const AiMessagesList = memo(function AiMessagesList({
           onJump={jumpToPrompt}
           onFork={onFork}
           onPromptText={onPromptText}
+          usage={usage}
+          onOpenUsage={onOpenUsage}
           onClose={onCloseOutline}
         />
       )}

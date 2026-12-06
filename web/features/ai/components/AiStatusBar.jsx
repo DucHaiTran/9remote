@@ -28,7 +28,8 @@ export const AiStatusBar = memo(function AiStatusBar({
   isTurnRunning: propTurnRunning = false,
   isDesktop = true,
   onModeChange,
-  onNewChat
+  onNewChat,
+  onOpenUsage = null
 }) {
   const storeTurnRunning = useAiStore((s) => s.bySession[sessionId]?.isTurnRunning);
   const metadata = useAiStore((s) => s.bySession[sessionId]?.metadata);
@@ -132,7 +133,7 @@ export const AiStatusBar = memo(function AiStatusBar({
 
       {/* Right: token meter, branch (mobile, non-default only), New chat */}
       <div className="flex items-center gap-2.5 shrink-0">
-        <AiUsageMeter sessionId={sessionId} />
+        <AiUsageMeter sessionId={sessionId} onOpenDetails={onOpenUsage} />
         {branch && !isDefaultBranch(branch) && (
           <BranchBadge
             branch={branch}

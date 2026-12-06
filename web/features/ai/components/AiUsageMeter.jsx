@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAiStore } from "@/shared/stores/aiStore";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
+import { ChartColumn } from "@/shared/components/ui/Icon";
 import { contextFill, contextUsedTokens, formatTokens } from "../lib/liveStatus";
 import { CONTEXT_FILL_WARN, CONTEXT_FILL_DANGER } from "../constants";
 
@@ -11,7 +12,7 @@ const fillColor = (fill) => (fill >= CONTEXT_FILL_DANGER ? "#ef4444" : fill >= C
 
 // Status-bar readout of a chat's token use: how full the context window is; tap for the
 // breakdown (last turn, cache, session totals, API-equivalent cost, model).
-export function AiUsageMeter({ sessionId }) {
+export function AiUsageMeter({ sessionId, onOpenDetails = null }) {
   const { t } = useI18n();
   const stats = useAiStore((s) => s.bySession[sessionId]?.stats);
   const model = useAiStore((s) => s.bySession[sessionId]?.metadata?.model);
@@ -66,6 +67,15 @@ export function AiUsageMeter({ sessionId }) {
             </div>
           ))}
           <p className="px-1 pt-1 mt-1 border-t border-border-subtle text-[10px] text-text-subtle font-sans leading-snug">{t("ai.usageNote")}</p>
+          {onOpenDetails && (
+            <button
+              type="button"
+              onClick={() => { vibrate(); setOpen(false); onOpenDetails(); }}
+              className="mt-1.5 w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-[4px] bg-surface-2 hover:bg-surface-3 text-text font-sans text-[11px]"
+            >
+              <ChartColumn size={12} /> {t("ai.usageDetails")}
+            </button>
+          )}
         </div>
       )}
     </div>

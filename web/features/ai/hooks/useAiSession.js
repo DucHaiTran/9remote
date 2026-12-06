@@ -21,7 +21,7 @@ import { AI_CACHE_MAX_BYTES, appendTail, buildCacheEntry, cacheKey, shouldUseCac
 import { aiCacheEnabled, readAiCache, writeAiCache } from "../lib/aiCacheStore";
 import { termLog } from "@/shared/utils/termLog";
 import { PEEK_TIMEOUT_MS } from "@/features/terminal/constants/terminalConfig";
-import { RESOLVE_ACK_TIMEOUT_MS, PROMPT_ACK_TIMEOUT_MS, PROMPT_ECHO_TIMEOUT_MS } from "../constants";
+import { RESOLVE_ACK_TIMEOUT_MS, PROMPT_ACK_TIMEOUT_MS, PROMPT_ECHO_TIMEOUT_MS, TOKEN_USAGE } from "../constants";
 import { emitPromptAck } from "../lib/promptAck";
 import { createEchoWatchdog } from "../lib/echoWatchdog";
 import { rememberPrompt } from "../lib/promptHistory";
@@ -1871,6 +1871,21 @@ export function useAiSession({
     return res?.ok ? res.text : null;
   }, [sessionId]);
 
+  // Token usage per prompt (ai:usage) and the project's Code Mode vs normal comparison; null on no answer.
+  const askUsage = useCallback(async (event, timeoutMs) => {
+    const b = busRef.current;
+    if (!b) return null;
+    const res = await new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => { if (settled) return; settled = true; clearTimeout(timer); resolve(v); };
+      const timer = setTimeout(() => done(null), timeoutMs);
+      b.emit(event, { sessionId }, done);
+    });
+    return res?.ok ? res : null;
+  }, [sessionId]);
+  const getUsage = useCallback(() => askUsage("ai:usage", TOKEN_USAGE.ASK_TIMEOUT_MS), [askUsage]);
+  const getUsageCompare = useCallback(() => askUsage("ai:usageCompare", TOKEN_USAGE.COMPARE_TIMEOUT_MS), [askUsage]);
+
   const listRewindPoints = useCallback(async () => {
     const b = busRef.current; // no store fallback — null (foreign bus not up) must wait, not hit the main machine
     if (!b) return null;
@@ -2016,6 +2031,8 @@ export function useAiSession({
     previewRewind,
     listRewindPoints,
     promptText,
+    getUsage,
+    getUsageCompare,
     forkAt,
     escalateMode,
     dismissBlocked

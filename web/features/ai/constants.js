@@ -97,6 +97,25 @@ export const CONTEXT_FILL_WARN = 0.6;
 export const CONTEXT_FILL_DANGER = 0.85;
 
 // Prompt outline: a cluster button listing every prompt of the chat; picking one jumps there.
+// Token usage readouts: live speed window, host ask timeout, chart geometry.
+export const TOKEN_USAGE = Object.freeze({
+  ASK_TIMEOUT_MS: 15000,
+  COMPARE_TIMEOUT_MS: 60000,
+  LIVE_RATE_WINDOW_MS: 5000,
+  LIVE_RATE_MIN_SPAN_MS: 1000,
+  HEAVY_SHOWN: 5,
+  CHART_HEIGHT_PX: 140,
+  CHART_BAR_MAX_PX: 18,
+  CHART_GAP_PX: 2,
+  // Cost kinds in stack order (bottom first) with their categorical slots (light, dark).
+  KINDS: [
+    { id: "cacheRead", light: "#257de0", dark: "#338ced" },
+    { id: "cacheWrite", light: "#f47230", dark: "#e76624" },
+    { id: "input", light: "#00b894", dark: "#00a888" },
+    { id: "output", light: "#f2a600", dark: "#d28e05" }
+  ]
+});
+
 export const PROMPT_OUTLINE = Object.freeze({
   MIN_PROMPTS: 1,
   LIST_RETRIES: 6,

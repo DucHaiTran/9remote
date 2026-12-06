@@ -127,7 +127,13 @@ import {
   VolumeX,
   Wallpaper,
   X,
-  Zap
+  Zap,
+  Gauge,
+  ChartColumn,
+  Wrench,
+  Scale,
+  ArrowUpDown,
+  TriangleAlert
 } from "lucide-react";
 
 // Explicit registry — a namespace import (`import * as`) defeats tree-shaking and
@@ -412,5 +418,11 @@ export {
   VolumeX,
   Wallpaper,
   X,
-  Zap
+  Zap,
+  Gauge,
+  ChartColumn,
+  Wrench,
+  Scale,
+  ArrowUpDown,
+  TriangleAlert
 };

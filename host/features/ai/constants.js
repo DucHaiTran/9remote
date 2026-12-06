@@ -41,6 +41,8 @@ export const AI_SOCKET_EVENTS = {
   LIST: "ai:list",
   REWIND: "ai:rewind",
   FORK: "ai:fork",
+  USAGE: "ai:usage",
+  USAGE_COMPARE: "ai:usageCompare",
   SINCE: "aiSince",
   FILES: "ai:files",
   DOCTOR: "ai:doctor",
@@ -129,3 +131,20 @@ export const OPENCODE_PROMPT_TIMEOUT_MS = 600000;
 
 // Cap on one prompt's full text sent to the prompt list (the list itself carries 200 chars).
 export const PROMPT_TEXT_MAX = 100 * 1024;
+
+// Token usage per prompt (claudeUsage.js). Prices are list USD per million INPUT tokens by
+// model family; the other kinds are multiples of it (cache write = 5-minute TTL).
+export const USAGE_INPUT_USD_PER_MTOK = Object.freeze({ opus: 5, sonnet: 3, haiku: 1 });
+export const USAGE_DEFAULT_FAMILY = "opus";
+export const USAGE_PRICE_FACTORS = Object.freeze({ input: 1, cacheWrite: 1.25, cacheRead: 0.1, output: 5 });
+// The prompt cache lives this long; a prompt sent later re-writes the whole context.
+export const USAGE_CACHE_TTL_MS = 5 * 60 * 1000;
+// A re-write smaller than this is a normal new-context write, not an expired cache.
+export const USAGE_CACHE_EXPIRED_MIN_TOKENS = 20000;
+// Tool results carry no token count; text is estimated at this many chars per token.
+export const USAGE_CHARS_PER_TOKEN = 4;
+export const USAGE_HEAVY_TOOLS_MAX = 5;
+export const USAGE_TOOL_LABEL_MAX = 80;
+// Code Mode vs normal: the newest transcripts of the project, skipping huge ones.
+export const USAGE_COMPARE_MAX_FILES = 30;
+export const USAGE_COMPARE_MAX_BYTES = 160 * 1024 * 1024;
