@@ -34,40 +34,8 @@ npm run secrets:sync       # push web/.dev.vars secrets to Cloudflare (--env=pro
 
 Host-local scripts (`cd host`): `npm run dev` (nodemon TUI), `npm run dev:ui` (server + Vite UI), `npm run build:ui` (Vite build of `host/ui`).
 
-### Static web for the host (`localhost:2208/workspace`)
-The host serves `/workspace` and `/login` only from a prebuilt static export (`host/dist/web` in the npm package, `web/out` in a source checkout; looked up once at server start). A source checkout has none until it is built, so `/workspace` answers `{"error":"Not found"}` while the rest of 2208 (API, Socket.IO, tunnel) works.
-```bash
-node scripts/buildWebStatic.mjs                 # web deps from the npm workspace install (npm install --workspace=web)
-node scripts/buildWebStatic.mjs --deps <dir>    # web deps installed in <dir>, built in <dir>/mirror
-```
-Then restart the server. Rebuild after every change in `web/`.
-- `--deps <dir>` keeps the ~2 GB of web deps (+ npm cache + `.next` cache) out of the repo, e.g. on another drive (`--deps E:\03.Deps\9remote-web-build`). First run installs them, versions pinned to the root `package-lock.json`.
-- **Windows: never link external deps in with junctions/symlinks** (`web/node_modules` → other drive). Windows can refuse to traverse them ("The path cannot be traversed because it contains an untrusted mount point", Node error `UNKNOWN -4094`). `--deps` needs no links: the mirror sits next to `<dir>/node_modules`.
-- Windows: `npm run web:dev` / `predev` use `;` and `pkill` (POSIX only); run `npx next dev -H :: -p 2200` from `web/` instead.
-
-### Applying host code changes (no hot reload)
-A running host loads its code once at start (`nodemon` only in `host:dev*`; tray/autostart/`9remote` run plain `node`). Restart only what the change touches:
-
-| Changed | Do | Terminals / AI panes survive? |
-|---|---|---|
-| Server: `host/index.js`, `host/lib/`, `host/features/`, `host/transport/` | Kill the `host/index.js` process; the CLI agent respawns it | Yes (daemon keeps them) |
-| PTY daemon: `host/features/terminal/ptyDaemon.js` | Bump `DAEMON_VERSION` (`features/terminal/constants.js`), then restart the server; it replaces the old daemon | **No** |
-| CLI agent: `host/cli/` | Quit the agent (tray → Quit), start it again | Yes |
-| Host UI: `host/ui/` | Nothing in dev (Vite hot reload) | Yes |
-| Web for `2208/workspace`: `web/` | Rebuild the static export (above), then restart the server | Yes |
-
-The deployed web (9remote.cc, `*.pages.dev`) is unaffected by local changes. Windows server-only restart:
-`Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'host.index.js' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`
-
-Installed (npm-global) host, Linux — apply a change end to end:
-```bash
-# bump root package.json version first, then:
-node scripts/syncVersion.js && node scripts/buildWebStatic.mjs && npm run host:build
-node scripts/syncLocalAgent.mjs        # copies host/dist into the global 9remote package; bump its package.json version too
-kill $(pgrep -f 'node_modules/9remote/dist/server\.cjs' | head -1)   # tray respawns the server
-node scripts/deployPages.mjs --skip-build   # optional: push the same web/out to Cloudflare Pages
-```
-Never `pkill -f` that pattern from a shell: the shell's own command line matches and gets killed.
+### Building and applying host changes
+A running host loads its code once at start. Server code (`host/index.js`, `lib/`, `features/`, `transport/`): restart only the server — terminals and chat panes survive. PTY daemon (`ptyDaemon.js`): bump `DAEMON_VERSION`, and every open terminal/chat closes. Steps for each case, the static web for `:2208/workspace`, Windows commands and the npm-global Linux flow: `.claude/notes/hostBuild.md` (read before building or restarting a host).
 
 No test runner is configured. ESLint via `eslint.config.mjs` (next config). Lint: `npx eslint .`.
 
@@ -94,26 +62,11 @@ Each feature owns a `*Socket.js` entry that registers handlers on the shared ser
 - `web/shared/` — cross-feature `stores/` (Zustand), `transport/`, `i18n/`, `theme/`, `components/ui/`.
 - D1 schema evolves via `web/migrations/NNN_*.sql`. Secrets are Worker secrets (see `wrangler.toml` header comment), NOT committed — synced from `web/.dev.vars`.
 
-### Agent CLIs spawned by the host (`host/features/ai/`, `host/features/terminal/`)
-- **Env leak:** a host started from inside a Claude session inherits its markers (`CLAUDE_CODE_CHILD_SESSION`, …) and every CLI below it then runs with transcript saving OFF. `host/lib/agentEnv.js` (`INHERITED_AGENT_ENV`) strips them at every entry point, daemon and shell env — keep new spawn paths going through it.
-- **Claude UI** runs `claude -p … --input-format=stream-json` with `CLAUDE_CODE_ENTRYPOINT=9remote` so the TUI's `/resume` lists it (`sdk-*` entrypoints are hidden there).
-- **Code Mode** in the UI needs `--settings '{"env":{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"1"}}'` AND entrypoint `sdk-cli` (headless refuses otherwise), so those chats are not in `/resume`. A conversation keeps the mode it was born in (`{"type":"repl-mode"}` first line); `claudeSessionFile.js` reads it on resume.
-- **One process per conversation.** Claude resumes a conversation that is live elsewhere as a copy; two writers on one transcript can leave a stale `last-prompt` leaf (9Remote's UI follows the last one). CLI↔UI switch waits for the old holder (`~/.claude/sessions/<pid>.json`) to exit — `sessionMode.js`.
-- Transcripts: `~/.claude/projects/<enc-cwd>/<uuid>.jsonl`; `cost-state.totalCostUSD`, `custom-title`/`ai-title` are read from the tail (`agentHistory.js`).
-- Import cycle to avoid: `claudeTranscript.js` imports the adapter, so the adapter must only use the leaf `claudeSessionFile.js`, never `claudeRewind.js`/`claudeTranscript.js`.
-- **Chat fork** (`ai:fork` → `claudeRewind.forkConversation`): copies the live branch's records into a new `<uuid>.jsonl` beside the original with `sessionId` rewritten — what `--fork-session` does, without spending a turn. The original is never touched.
+### Agent CLIs spawned by the host
+Notes on spawning Claude/Codex/… (env leak, entrypoints, Code Mode, one process per conversation, transcripts, import cycle) live in `host/features/ai/CLAUDE.md`, loaded when working in that folder.
 
-### Gotchas (non-obvious, learned the hard way)
-- **Plain-http LAN origin** (`http://<lan-ip>:2200`, Next dev) has no `crypto.subtle`: other hosts (tunnel/WebRTC with key pinning, fp2, sealed tails) don't work there; only the host on the same machine connects (LAN direct). Fix by https, Cloudflare, `localhost`, or Chrome's `unsafely-treat-insecure-origin-as-secure` (tested: it does not block http/ws to :2208). Never loosen `tailSeal.js`/`deviceTrust.js`.
-- **Phones reach the host through the tunnel** (`mode: "remote"`) even on the LAN. Host log "edge probe failing but cloudflared holds 1 connection — not restarting" means every client sits on "Reconnecting" until the tunnel restarts.
-- **Web version** is `web/shared/constants/webVersion.json`, written by `scripts/syncVersion.js` and imported by the UI (a dev server shows a bump without restarting). `NEXT_PUBLIC_SERVER_VERSION` is gone. `hostReady()` waits on `/api/health` only when the page is served by the host (:2208/Tauri).
-- **Terminal foreground (session icons):** Linux reads `/proc` (`fgProbe.js`, polled) — a session's shell is the process with `NINE_REMOTE_SESSION_ID` that leads a session on a tty and whose parent is not tmux/screen (don't use the parent's env: a daemon started from a 9Remote terminal carries one). tmux/byobu inner commands come from `tmux list-clients`. Windows ConPTY reports no foreground process: the prompt's OSC 7 means the agent/psmux exited (`statusManager.onShellPrompt`); psmux is marked from its launch line.
-- **SwiftKey on Android** ignores `autocapitalize="off"` and shifts whenever the text before the caret is empty; zero-width and no-break spaces count as empty. xterm's textarea keeps two `\x01` (`CAPS_SENTINEL_FILL`) before the caret. Chrome Android ignores `preventDefault` on IME `deleteContentBackward`. Never filter a lone `\x01` from terminal input — it is a real Ctrl+A.
-- **Replay reports:** xterm answers DA/CPR queries in replayed history after the join flag drops; reports are dropped for `REPLAY_REPORT_QUIET_MS` after a join, else "1;2c" lands on the shell line.
-- **Touch/pointer events:** touch fires `pointerleave` after `pointerup`; `click` can arrive after a 0 ms timer. Keep a swipe mark until the next press, and act on `click` (not `pointerup`) when the action opens a popup — or that same click closes it (scrim).
-- **Host state files** (`~/.9remote/state/`): `commandLog.json` (per-terminal typed commands for the phone's history key), `quickKeys.json` (custom keys; merged by id, newest `updatedAt` wins, deletions kept as tombstones). "Account-wide" keys are written to every reachable host — the fork has no account storage of its own.
-- **This fork's web** ships as a static export to Cloudflare Pages (`npm run web:pages`); the API (D1/Worker, sign-in, signaling) is still upstream's, so new server-side endpoints can't be added there.
-- **`insertKeys.mjs`** adds flat keys right after the anchor line; it can't create a namespace — put new keys in an existing one.
+### More notes (read on demand)
+`.claude/notes/gotchas.md` — non-obvious pitfalls (plain-http LAN origin, tunnel stalls, web version file, terminal foreground/icons, SwiftKey caps, replay reports, touch events, host state files, chat fork, Pages-only web). Read the relevant part when working in that area; it is not loaded automatically.
 
 ## Conventions (from `.cursor/rules/`)
 
