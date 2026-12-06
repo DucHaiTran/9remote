@@ -603,7 +603,8 @@ function TerminalWorkspace({
           sessionId={sessionId}
           fileBus={stripFileBus}
           workspacePath={stripSession?.workspacePath || null}
-          busRef={activeBusRef}
+          busRef={stripSession?.hostKey ? connOf(stripSession.hostKey).busRef : activeBusRef}
+          hostKey={stripSession?.hostKey || null}
           onReveal={handleRevealCwd}
         />
       )}
