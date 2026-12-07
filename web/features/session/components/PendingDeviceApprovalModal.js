@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { usePendingDeviceStore } from "@/features/session/stores/pendingDeviceStore";
-import { isHostEnvironment } from "@/shared/utils/localOrigin";
+import { AGENT_PORT } from "@/shared/constants/API";
 
 const PENDING_POLL_MS = 3000;
 
@@ -27,7 +27,10 @@ export default function PendingDeviceApprovalModal() {
   useEffect(() => { pendingRef.current = pendingDevice; }, [pendingDevice]);
 
   useEffect(() => {
-    if (!isHostEnvironment()) return;
+    // The device API (SSE + pending list) is the host's localhost-only local API: it
+    // exists only on the :2208 page and in the desktop app, not on Pages or a LAN :2200
+    // build, where polling it just floods the console with 404s.
+    if (!window.__TAURI__ && window.location.port !== String(AGENT_PORT)) return;
     const es = new EventSource("/api/ui/events");
     es.onmessage = (e) => {
       let data;

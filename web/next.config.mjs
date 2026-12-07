@@ -99,20 +99,15 @@ const nextConfig = {
       "media-src 'self' blob:",
       // The agent's address is not known ahead of time — a quick tunnel gets a
       // fresh *.trycloudflare.com host on every restart — but the shapes are:
-      // that wildcard, this zone, and the LAN, which CSP cannot express as a
-      // range. The private ranges are enumerated by first octet instead; it is
-      // long, and it is still far narrower than allowing every host.
+      // that wildcard and this zone. The LAN cannot be expressed in CSP at all.
       [
         "connect-src 'self'",
         "https://*.trycloudflare.com wss://*.trycloudflare.com",
         "https://*.9remote.cc wss://*.9remote.cc",
         "https://api.github.com",
-        // 10.0.0.0/8
-        "http://10.* ws://10.*",
-        // 192.168.0.0/16
-        "http://192.168.* ws://192.168.*",
-        // 172.16.0.0/12 — CSP has no netmask, so the sixteen /16s are listed.
-        ...Array.from({ length: 16 }, (_, i) => `http://172.${16 + i}.* ws://172.${16 + i}.*`),
+        // No LAN entries: CSP allows "*" only as a host's leftmost label, so IP
+        // patterns like ws://192.168.* are invalid and browsers drop them. Reaching
+        // another LAN host still needs a decision (e.g. scheme-sources) before enforcing.
         // Codespaces forwards the agent over its own domain.
         "https://*.app.github.dev wss://*.app.github.dev"
       ].join(" "),
