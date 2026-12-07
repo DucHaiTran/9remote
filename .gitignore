@@ -117,3 +117,6 @@ codegraph.json
 web/.staticBuild/
 web/.pagesBuild/
 .claude/skills/*
+
+# Written by the PTY daemon next to itself when the host runs from source (see BYOBU_LAUNCHER_SCRIPT)
+host/features/terminal/byobuLaunch.sh
