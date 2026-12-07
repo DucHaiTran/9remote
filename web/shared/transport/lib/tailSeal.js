@@ -10,6 +10,8 @@
 // other side stops decrypting; web/test/tailSealInterop.test.mjs runs both
 // implementations against each other for exactly that reason.
 
+import { hasSubtle, sha256Bytes, sealWithNoble } from "./cryptoCompat";
+
 const RAW_KEY_BYTES = 32;
 const IV_BYTES = 12;
 const HKDF_INFO = "9remote-tail-seal-v1";
@@ -80,6 +82,15 @@ export async function sealTail(tail, hostX25519PubB64) {
   if (typeof tail !== "string" || !tail) return null;
   if (typeof hostX25519PubB64 !== "string" || !hostX25519PubB64) return null;
 
+  // No WebCrypto (plain-http LAN page): the same seal, computed in pure JS.
+  if (!hasSubtle()) {
+    let hostPubRaw;
+    try { hostPubRaw = b64ToBytes(hostX25519PubB64); } catch { return null; }
+    if (hostPubRaw.length !== RAW_KEY_BYTES) return null;
+    const { epkRaw, iv, ct } = sealWithNoble(tail, hostPubRaw, HKDF_INFO, IV_BYTES);
+    return { epk: bytesToB64(epkRaw), iv: bytesToB64(iv), ct: bytesToB64(ct) };
+  }
+
   const hostPub = await importPublic(hostX25519PubB64);
   if (!hostPub) return null;
 
@@ -109,10 +120,6 @@ export async function sealTail(tail, hostX25519PubB64) {
 const FP2_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export async function hostFp2Of(ed25519PubB64, x25519PubB64) {
-  // Insecure context (crypto.subtle gone) — null tells the caller "cannot
-  // verify", same contract as sealTail's fallback, instead of blowing up
-  // mid-signal (see WebRtcProtocol _handleSignal's catch).
-  if (typeof crypto === "undefined" || !crypto.subtle) return null;
   // Length-prefixed, so the boundary between the two keys cannot shift.
   const parts = [ed25519PubB64, x25519PubB64].map((k) => {
     let raw;
@@ -125,6 +132,7 @@ export async function hostFp2Of(ed25519PubB64, x25519PubB64) {
     new DataView(len.buffer).setUint16(0, raw.length);
     return concat(len, raw);
   });
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", concat(...parts)));
+  // WebCrypto where the page has it, pure JS on a plain-http LAN page — same digest either way.
+  const digest = await sha256Bytes(concat(...parts));
   return FP2_ALPHABET[digest[0] % 32] + FP2_ALPHABET[digest[1] % 32];
 }

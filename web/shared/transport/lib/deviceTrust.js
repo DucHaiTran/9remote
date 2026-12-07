@@ -3,6 +3,7 @@
 import { CHANNELS, TAIL_REJECT_REASON, PENDING_SAVE_KEY, WANTS_SAVE_KEY, KEYS_CHANGED_EVENT } from "@/shared/constants/transport";
 import { debugLog } from "@/shared/utils/debugLog";
 import { hostFp2Of } from "./tailSeal";
+import { ed25519Verify } from "./cryptoCompat";
 
 const TRUST_KEY = "9remote_device_trust";
 const PENDING_FP2_KEY = "9remote_pending_fp2";
@@ -173,11 +174,11 @@ function b64ToBytes(b64) {
   return bytes;
 }
 
-// Ed25519 signature check; resolves null when browser lacks Ed25519 support.
+// Ed25519 signature check — WebCrypto, or pure JS on a page without it (plain-http LAN);
+// resolves null only when the inputs can't be read.
 export async function verifySdpSignature(publicKeyB64, sdp, sigB64) {
   try {
-    const key = await crypto.subtle.importKey("raw", b64ToBytes(publicKeyB64), { name: "Ed25519" }, false, ["verify"]);
-    return await crypto.subtle.verify("Ed25519", key, b64ToBytes(sigB64), new TextEncoder().encode(sdp));
+    return await ed25519Verify(b64ToBytes(publicKeyB64), b64ToBytes(sigB64), new TextEncoder().encode(sdp));
   } catch {
     return null;
   }
