@@ -7,7 +7,7 @@ import {
 } from "@/shared/components/ui/Icon";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
-import { useFleetStore } from "@/shared/stores/fleetStore";
+import { useFleetStore, emitWhenReady } from "@/shared/stores/fleetStore";
 import { useNotificationStore } from "@/shared/stores/notificationStore";
 import { connOf } from "@/shared/transport/hostConn";
 import { statusVisual } from "@/shared/utils/statusVisual";
@@ -52,7 +52,7 @@ export default function HostTree({
   activeSessionId = null,
   activeWorkspaceId = null,    // RAW workspace id (null = ungrouped), if active
   connected = true,
-  fileBus = null,              // git branch badges — main host only
+  fileBus = null,              // git branch badges; another host's tree reads its own (hostConn)
   homeDir = null,
   hiddenPaneSessionIds = [],
   onUnhidePane = null,
@@ -104,12 +104,33 @@ export default function HostTree({
   // always-fresh current); the main host passes its own ref.
   const fleetConn = status !== "full" ? connOf(host.key) : null;
   const busTag = busRef || fleetConn?.busRef || null;
+  // Every host gets the same tree: git badges, session meta and browser rows read the
+  // host's own file API and bus — the main host's are handed in, another's come from hostConn.
+  const treeFileBus = fileBus || fleetConn?.fileBus || null;
+  // Another host's home folder, so its session paths shorten to "~" like the main host's.
+  const [fleetHome, setFleetHome] = useState(null);
+  useEffect(() => {
+    if (homeDir || !fleetConn || !online) return;
+    let live = true;
+    emitWhenReady(host.key, () => {
+      fleetConn.fileBus.getSystemInfo().then((info) => { if (live && info?.success) setFleetHome(info.homedir || null); });
+    });
+    return () => { live = false; };
+  }, [homeDir, fleetConn, online, host.key]);
+  const treeHomeDir = homeDir || fleetHome;
 
   // Shells for the new-terminal modal, fetched from THIS host's bus on demand.
+  // Another host's bus may still be opening (they connect lazily): queue the ask until it is.
   useEffect(() => {
-    if (termModalWs === null || !busTag?.current?.emit) return;
-    busTag.current.emit("getShells", (res) => setShells(res?.shells || []));
-  }, [termModalWs, busTag]);
+    if (termModalWs === null) return;
+    const ask = (b) => b.emit("getShells", (res) => setShells(res?.shells || []));
+    if (fleetConn) {
+      useFleetStore.getState().ensureHost(host.key);
+      emitWhenReady(host.key, ask);
+      return;
+    }
+    if (busTag?.current?.emit) ask(busTag.current);
+  }, [termModalWs, busTag, fleetConn, host.key]);
 
   const selectRow = (sessionId) => { vibrate(); actions.selectSession?.(sessionId); };
   const { dragId, registerEl, startDrag, consumeClick, peekMoved } = useDragReorder({
@@ -343,7 +364,7 @@ export default function HostTree({
                   workspace={{ id: rawId, name: workspace?.name || t("workspaces.ungrouped"), path: workspace?.path || null, items: sessions }}
                   isActive={isActiveWs}
                   connected={actionable}
-                  fileBus={fileBus}
+                  fileBus={treeFileBus}
                   statusMap={host.statusMap}
                   collapsed={isCollapsed(wsKey)}
                   onToggleCollapse={() => { if (wsDrag.consumeClick() || clickSwallowRef.current) return; toggleNode(wsKey); }}
@@ -457,10 +478,10 @@ export default function HostTree({
                         </span>
                         <SessionMeta
                           mobile={mobile}
-                          fileBus={fileBus}
+                          fileBus={treeFileBus}
                           cwd={cwdBySession?.[s.id] ?? s.cwd ?? s.workspacePath}
                           basePath={workspaceGitPath({ path: workspace?.path || null, items: sessions })}
-                          homeDir={homeDir}
+                          homeDir={treeHomeDir}
                           sessionId={s.id}
                           hostKey={host.key}
                           refreshKey={host.statusMap?.[s.id]?.state}
@@ -544,9 +565,9 @@ export default function HostTree({
                     </Fragment>
                   );
                 })}
-                {!isCollapsed(wsKey) && busRef && (
+                {!isCollapsed(wsKey) && busTag && (
                   <BrowserTreeRow
-                    busRef={busRef}
+                    busRef={busTag}
                     storeKey={rawId ?? "default"}
                     workspaceId={rawId}
                     mobile={mobile}

@@ -327,6 +327,10 @@ function TerminalSidebar({
               onOpenRemoteHost={onOpenRemoteHost}
               onOpenMobileHost={onOpenMobileHost}
               onUnhidePane={unhidePane}
+              agentBySession={agentBySession}
+              cwdBySession={cwdBySession}
+              onRowContextMenu={openContext}
+              onRowMenu={(sessionId, name, rect) => setCtxMenu({ sessionId, left: rect.left, top: rect.bottom + 2, name })}
               treeCls="pl-3.5"
             />
           )}
@@ -419,9 +423,9 @@ function TerminalSidebar({
           >
             <Pencil size={13} /> {t("sessions.editName")}
           </button>
-          {ctxAgent && busRef?.current && (
+          {ctxAgent && connForSession(ctxMenu.sessionId).bus && (
             <button
-              onClick={() => { busRef.current?.emit("syncSessionNames", { sessionId: ctxMenu.sessionId }, () => {}); setCtxMenu(null); }}
+              onClick={() => { connForSession(ctxMenu.sessionId).bus?.emit("syncSessionNames", { sessionId: ctxMenu.sessionId }, () => {}); setCtxMenu(null); }}
               className="w-full text-left px-2.5 py-1.5 text-xs text-text hover:bg-surface-2/80 rounded-[6px] flex items-center gap-2"
             >
               <RotateCw size={13} /> {t("sessions.syncNameFromChat")}

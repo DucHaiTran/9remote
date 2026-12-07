@@ -240,6 +240,7 @@ export default function SessionList({
                   onResumeAgentSession={onResumeAgentSessionOnHost ? (row) => onResumeAgentSessionOnHost(row, h.key) : null}
                   actions={{
                     ...makeFleetActions(h, { onSelectSession: onSelect }),
+                    backgroundSession: (s) => setBgTarget(s),
                     renameHost: onRenameHost,
                     deleteHost: onDeleteHost
                   }}

@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/shared/i18n";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useConnectionStore } from "@/shared/stores/connectionStore";
-import { useFleetStore } from "@/shared/stores/fleetStore";
+import { useFleetStore, emitWhenReady } from "@/shared/stores/fleetStore";
 import { connOf, connForSession, useSessionStatus } from "@/shared/transport/hostConn";
 import { useNotificationStore } from "@/shared/stores/notificationStore";
 import { PANE_WIDTH, PANE_GAP_PX, BG_LIST_TIMEOUT_MS } from "@/features/terminal/constants/terminalConfig";
@@ -206,9 +206,11 @@ function TerminalWorkspace({
   const activeHostStatus = useFleetStore((s) => (activeWsHostKey ? s.hosts[activeWsHostKey]?.status || null : null));
   const fleetHosts = useFleetStore((s) => s.hosts);
   const currentKey = useFleetStore((s) => s.currentKey);
+  // Its bus may still be opening (other hosts connect lazily): queue the ask until it is.
   useEffect(() => {
     if (!activeWsHostKey) return;
-    connOf(activeWsHostKey).bus?.emit("getShells", (res) => setForeignShells(res?.shells || []));
+    useFleetStore.getState().ensureHost(activeWsHostKey);
+    emitWhenReady(activeWsHostKey, (b) => b.emit("getShells", (res) => setForeignShells(res?.shells || [])));
   }, [activeWsHostKey, activeHostStatus]);
   // The bottom status bar describes the FOCUSED pane's host — it resolves carrier,
   // platform, version, bus and file API itself through hostConn.
