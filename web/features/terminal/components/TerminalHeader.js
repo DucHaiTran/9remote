@@ -2,7 +2,7 @@
 
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronLeft, ChevronRight, Menu, PanelLeft, PanelRight, Monitor, Smartphone, Plus, Pencil, Trash2, X, Globe, RotateCw, Github, Star, Bot, Zap, Check, Image as ImageIcon, Sparkles, Maximize2, Minimize2, Eye, EyeOff, Columns2, Link2, Loader2, GitFork
+  ChevronLeft, ChevronRight, Menu, PanelLeft, PanelRight, Monitor, Smartphone, Plus, Pencil, Trash2, X, Globe, RotateCw, Github, Star, Bot, Zap, Check, Image as ImageIcon, Sparkles, Maximize2, Minimize2, Eye, EyeOff, Columns2, Link2, Loader2, GitFork, Copy
 } from "@/shared/components/ui/Icon";
 import NotificationsBell from "./NotificationsBell";
 import SessionStatusBadge from "./SessionStatusBadge";
@@ -566,7 +566,7 @@ function TerminalHeader({
               openTabDeleteConfirm(session);
             }}
             className={`hidden sm:flex w-4 h-4 -mr-1 p-0.5 rounded text-text-muted hover:text-text hover:bg-text/15 items-center justify-center shrink-0 transition-opacity ${isActiveTab ? "" : "sm:opacity-0 sm:group-hover:opacity-100"}`}
-            title={hint(t("sessions.deleteTitle"), "closeTerminal")}
+            title={hint(t("sessions.closeTitle"), "closeTerminal")}
           >
             <X size={11} strokeWidth={2.4} />
           </button>
@@ -888,7 +888,7 @@ function TerminalHeader({
             }}
             className="w-full text-left px-2.5 py-1.5 text-xs text-text hover:bg-surface-2/80 rounded-[6px] flex items-center gap-2"
           >
-            <X size={13} /> {t("sessions.deleteTitle") || "Close tab"}
+            <X size={13} /> {t("sessions.closeTitle") || "Close tab"}
           </button>
         </div>
       )}
@@ -965,6 +965,19 @@ function TerminalHeader({
             className="w-full text-left px-2.5 py-1.5 text-xs text-text hover:bg-surface-2/80 rounded-[6px] flex items-center gap-2"
           >
             <Pencil size={13} /> {t("sessions.editName")}
+          </button>
+          <button
+            onClick={() => {
+              vibrate();
+              const s = sessions.find((x) => x.id === tabMenu.sessionId);
+              // Where the terminal stands now (OSC 7), else where it started.
+              const path = useTerminalStore.getState().cwdBySession?.[tabMenu.sessionId] || s?.cwd || s?.workspacePath;
+              if (path) copyText(path).catch(() => {});
+              setTabMenu({ sessionId: null, x: 0, y: 0 });
+            }}
+            className="w-full text-left px-2.5 py-1.5 text-xs text-text hover:bg-surface-2/80 rounded-[6px] flex items-center gap-2"
+          >
+            <Copy size={13} /> {t("files.copyPath")}
           </button>
           {isDesktop && (() => {
             const sid = tabMenu.sessionId;
@@ -1166,7 +1179,7 @@ function TerminalHeader({
             onClick={() => openTabDeleteConfirm(sessions.find((s) => s.id === tabMenu.sessionId))}
             className="w-full text-left px-2.5 py-1.5 text-xs text-red-500 hover:bg-red-500/10 rounded-[6px] flex items-center gap-2"
           >
-            <Trash2 size={13} /> {t("sessions.deleteTitle")}
+            <X size={13} /> {t("sessions.closeTitle")}
           </button>
         </div>
       )}
@@ -1222,9 +1235,9 @@ function TerminalHeader({
         onConfirm={() => {
           if (tabDeleteConfirm.sessionId) onDeleteSession?.(tabDeleteConfirm.sessionId);
         }}
-        title={t("sessions.deleteTitle")}
-        message={t("sessions.deleteMessage", { name: tabDeleteConfirm.sessionName })}
-        confirmText={t("common.delete")}
+        title={t("sessions.closeTitle")}
+        message={t("sessions.closeMessage", { name: tabDeleteConfirm.sessionName })}
+        confirmText={t("common.close")}
       />
 
       {/* Delete the tab's conversation: two confirms, then the host exits its CLI and removes the transcript. */}

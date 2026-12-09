@@ -113,8 +113,8 @@ export default function RecentSessionsButton({ className = "", size = 16 }) {
                     setClosing(row.s);
                   }}
                   className="shrink-0 p-1 rounded-[4px] text-danger hover:bg-danger/10 transition-colors"
-                  title={t("sessions.closeOnlyTitle")}
-                  aria-label={t("sessions.closeOnlyTitle")}
+                  title={t("sessions.closeTitle")}
+                  aria-label={t("sessions.closeTitle")}
                 >
                   <X size={14} />
                 </button>
@@ -127,8 +127,8 @@ export default function RecentSessionsButton({ className = "", size = 16 }) {
         isOpen={Boolean(closing)}
         onClose={() => setClosing(null)}
         onConfirm={() => useTerminalStore.getState().closeSessionFor?.(closing.id)}
-        title={t("sessions.closeOnlyTitle")}
-        message={t("sessions.closeOnlyMessage", { name: closing?.name || t("terminal.defaultName") })}
+        title={t("sessions.closeTitle")}
+        message={t("sessions.closeMessage", { name: closing?.name || t("terminal.defaultName") })}
         confirmText={t("common.close")}
       />
     </div>

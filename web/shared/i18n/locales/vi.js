@@ -245,6 +245,8 @@ export default {
     openAsUi: "Mở dạng giao diện",
     openAsTerminal: "Mở dạng terminal",
     openInCli: "Mở bằng {agent} CLI",
+    closeTitle: "Đóng session",
+    closeMessage: "Đóng \"{name}\"? Tiến trình sẽ dừng và checklist của nó bị xoá; lịch sử chat vẫn còn trong History.",
     closeOnlyTitle: "Đóng session",
     closeOnlyMessage: "Đóng \"{name}\"? Lịch sử chat vẫn được giữ.",
     startedOn: "bắt đầu {date}",

@@ -349,6 +349,8 @@ export default {
     openAsUi: "Open as chat UI",
     openAsTerminal: "Open as terminal",
     openInCli: "Open in {agent} CLI",
+    closeTitle: "Close session",
+    closeMessage: "Close \"{name}\"? Its process stops and its checklist is cleared; the chat history stays in History.",
     closeOnlyTitle: "Close session",
     closeOnlyMessage: "Close \"{name}\"? Its chat history is kept.",
     startedOn: "started {date}",

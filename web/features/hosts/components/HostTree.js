@@ -1,9 +1,10 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { copyText } from "@/shared/utils/clipboard";
 import { useTreeCollapse, TREE_ROOT } from "@/features/hosts/lib/treeCollapse";
 import {
-  Check, Download, EyeOff, GripVertical, Image, Loader2, MoreHorizontal, Pencil, Plus, RotateCw, Sparkles, Trash2, X
+  Check, Download, EyeOff, GripVertical, Image, Loader2, MoreHorizontal, Pencil, Plus, RotateCw, Sparkles, X, Copy
 } from "@/shared/components/ui/Icon";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
@@ -417,8 +418,8 @@ export default function HostTree({
                         className={`absolute inset-0 flex items-center px-5 text-white ${swipeDx > 0 ? "justify-start bg-green-600/85" : "justify-end bg-red-600/85"}`}
                       >
                         <span className={`flex items-center gap-1.5 text-[13px] font-medium transition-transform ${swipeArmed ? "scale-110" : "scale-90 opacity-80"}`}>
-                          {swipeDx > 0 ? <Check size={16} /> : <Trash2 size={16} />}
-                          {swipeDx > 0 ? t("sessions.markRead") : t("sessions.deleteTitle")}
+                          {swipeDx > 0 ? <Check size={16} /> : <X size={16} />}
+                          {swipeDx > 0 ? t("sessions.markRead") : t("sessions.closeTitle")}
                         </span>
                       </div>
                     )}
@@ -525,6 +526,11 @@ export default function HostTree({
                                 label: t("sessions.editName"),
                                 onClick: () => setSessRename({ id: s.id, value: s.name || "" })
                               },
+                              (cwdBySession?.[s.id] || s.cwd || s.workspacePath) && {
+                                icon: Copy,
+                                label: t("files.copyPath"),
+                                onClick: () => copyText(cwdBySession?.[s.id] || s.cwd || s.workspacePath).catch(() => {})
+                              },
                               // Same conversation, other surface: the CLI in a terminal ⇄ the chat UI.
                               isChatEngine(agentBySession?.[s.id] ?? s.agent) && busTag?.current && SWITCHABLE_STATES.has(st) && {
                                 icon: Sparkles,
@@ -543,8 +549,8 @@ export default function HostTree({
                                 onClick: () => actions.backgroundSession(s)
                               },
                               actions.deleteSession && {
-                                icon: Trash2,
-                                label: t("sessions.deleteTitle"), danger: true,
+                                icon: X,
+                                label: t("sessions.closeTitle"), danger: true,
                                 onClick: () => setSessDelete({ id: s.id, name: s.name || "" })
                               }
                             ]}
@@ -704,9 +710,9 @@ export default function HostTree({
           isOpen
           onClose={() => setSessDelete(null)}
           onConfirm={() => { actions.deleteSession?.(sessDelete.id); setSessDelete(null); }}
-          title={t("sessions.deleteTitle")}
-          message={t("sessions.deleteMessage", { name: sessDelete.name || "" })}
-          confirmText={t("common.delete")}
+          title={t("sessions.closeTitle")}
+          message={t("sessions.closeMessage", { name: sessDelete.name || "" })}
+          confirmText={t("common.close")}
         />
       )}
     </div>

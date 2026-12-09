@@ -1179,7 +1179,7 @@ export default function BrowserPane({ busRef, connected = false, visible = true,
           { label: t("sites.goForward"), icon: <ChevronRight size={13} />, onPick: () => invoke("forward", { targetId: watchedId }) },
           { label: t("editor.reload"), icon: <RotateCw size={13} />, onPick: () => invoke("reload", { targetId: watchedId }) },
           { divider: true },
-          { label: t("sessions.deleteTitle") || "Close tab", icon: <X size={13} />, onPick: () => invoke("close", { targetId: watchedId }) }
+          { label: t("sessions.closeTitle") || "Close tab", icon: <X size={13} />, onPick: () => invoke("close", { targetId: watchedId }) }
         ]}
         onClose={() => setCtxMenu(null)}
       />

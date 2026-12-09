@@ -3,7 +3,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { startWidthDrag } from "@/shared/utils/dragResize";
 import {
-  Pencil, Trash2, ChevronRight, QrCode, PanelLeft, Settings, Download, RotateCw, Bot, Sparkles, Zap, Check, Image as ImageIcon, Maximize2, Minimize2, Eye, EyeOff, Columns2, Monitor, KeyRound
+  Pencil, ChevronRight, QrCode, PanelLeft, Settings, Download, RotateCw, Bot, Sparkles, Zap, Check, Image as ImageIcon, Maximize2, Minimize2, Eye, EyeOff, Columns2, Monitor, KeyRound, X, Copy
 } from "@/shared/components/ui/Icon";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useFleetStore } from "@/shared/stores/fleetStore";
@@ -12,6 +12,7 @@ import ConversationInfoLine from "./ConversationInfoLine";
 import { useI18n } from "@/shared/i18n";
 import { usePwaInstallStore } from "@/shared/stores/pwaInstallStore";
 import { vibrate } from "@/shared/utils/vibration";
+import { copyText } from "@/shared/utils/clipboard";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import WebVersionBadge from "@/shared/components/ui/WebVersionBadge";
 import PromptDialog from "@/shared/components/ui/PromptDialog";
@@ -423,6 +424,18 @@ function TerminalSidebar({
           >
             <Pencil size={13} /> {t("sessions.editName")}
           </button>
+          <button
+            onClick={() => {
+              vibrate();
+              const s = sessionById(ctxMenu.sessionId);
+              const path = cwdBySession?.[ctxMenu.sessionId] || s?.cwd || s?.workspacePath;
+              if (path) copyText(path).catch(() => {});
+              setCtxMenu(null);
+            }}
+            className="w-full text-left px-2.5 py-1.5 text-xs text-text hover:bg-surface-2/80 rounded-[6px] flex items-center gap-2"
+          >
+            <Copy size={13} /> {t("files.copyPath")}
+          </button>
           {ctxAgent && connForSession(ctxMenu.sessionId).bus && (
             <button
               onClick={() => { connForSession(ctxMenu.sessionId).bus?.emit("syncSessionNames", { sessionId: ctxMenu.sessionId }, () => {}); setCtxMenu(null); }}
@@ -621,7 +634,7 @@ function TerminalSidebar({
             onClick={() => { setDelConfirm({ sessionId: ctxMenu.sessionId, name: ctxMenu.name }); setCtxMenu(null); }}
             className="w-full text-left px-2.5 py-1.5 text-xs text-red-500 hover:bg-red-500/10 rounded-[6px] flex items-center gap-2"
           >
-            <Trash2 size={13} /> {t("sessions.deleteTitle")}
+            <X size={13} /> {t("sessions.closeTitle")}
           </button>
         </div>
       )}
@@ -655,9 +668,9 @@ function TerminalSidebar({
         onConfirm={() => {
           if (delConfirm?.sessionId) onDeleteSession?.(delConfirm.sessionId);
         }}
-        title={t("sessions.deleteTitle")}
-        message={t("sessions.deleteMessage", { name: delConfirm?.name || "" })}
-        confirmText={t("common.delete")}
+        title={t("sessions.closeTitle")}
+        message={t("sessions.closeMessage", { name: delConfirm?.name || "" })}
+        confirmText={t("common.close")}
       />
     </div>
   );

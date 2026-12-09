@@ -602,9 +602,9 @@ export default function WorkspaceLayout({ children }) {
     if (!session) return;
     setConfirmDialog({
       isOpen: true,
-      title: t("sessions.deleteTitle"),
-      message: t("sessions.deleteMessage", { name: session.name || t("terminal.defaultName") }),
-      confirmText: t("common.delete"),
+      title: t("sessions.closeTitle"),
+      message: t("sessions.closeMessage", { name: session.name || t("terminal.defaultName") }),
+      confirmText: t("common.close"),
       onConfirm: () => nav.handleDeleteSession(session.id)
     });
   }, [currentView, sessions, nav, t]);
