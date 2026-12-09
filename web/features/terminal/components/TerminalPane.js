@@ -6,7 +6,7 @@ import SelectionActionButton from "@/features/terminal/components/SelectionActio
 import { useWorkspaceChangedCount } from "@/features/terminal/hooks/useWorkspaceChangedCount";
 import { useXTerm } from "@/features/terminal/hooks/useXTerm";
 import { THEMES, resolveTerminalTheme } from "@/features/terminal/constants/themes";
-import { ChevronDown, Folder, Loader2, RefreshCw, ListChecks, Sparkles } from "@/shared/components/ui/Icon";
+import { ChevronDown, GitFork, Loader2, RefreshCw, ListChecks, Sparkles } from "@/shared/components/ui/Icon";
 import { useSessionStatus } from "@/shared/transport/hostConn";
 import NotePanel from "@/features/terminal/components/NotePanel";
 import PaneStripButtons from "@/features/terminal/components/PaneStripButtons";
@@ -422,7 +422,7 @@ function TerminalPane({
               className={`relative ${OVERLAY_BTN_CLS}`}
               title={t("terminalPane.openFolderHere")}
             >
-              <Folder size={16} className={OVERLAY_ICON_SM} />
+              <GitFork size={16} className={OVERLAY_ICON_SM} />
               {shownCount > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-semibold text-white bg-brand-500 rounded-full">
                   {badgeLabel}

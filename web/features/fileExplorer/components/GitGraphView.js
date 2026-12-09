@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Loader2, CloudDownload, ArrowUp } from "@/shared/components/ui/Icon";
+import { Loader2, CloudDownload, ArrowUp, Target } from "@/shared/components/ui/Icon";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import PromptDialog from "@/shared/components/ui/PromptDialog";
 import FileContextMenu, { FILE_MENU_ICONS } from "@/shared/components/ui/FileContextMenu";
@@ -121,10 +121,46 @@ export default function GitGraphView({ workspace, fileBus, onShowChanges, onChan
   }, [workspace, loading, commits, head, uncommitted, hasMore, branchFilter, branches, selected]);
 
   // The list's scroll position survives tab switches and the trip into a commit's details.
+  const scrollElRef = useRef(null);
   const listRef = useCallback((el) => {
+    scrollElRef.current = el;
     if (el) el.scrollTo({ top: readGraphCache(workspace)?.scrollTop || 0, behavior: "instant" });
   }, [workspace]);
   const onListScroll = useCallback((e) => writeGraphCache(workspace, { scrollTop: e.currentTarget.scrollTop }), [workspace]);
+
+  // Go to current commit: scroll HEAD's row to the middle and light it briefly. HEAD past the
+  // loaded pages pulls more first (bounded), the same way "Load more" would.
+  const [flashHash, setFlashHash] = useState(null);
+  const [seekingHead, setSeekingHead] = useState(false);
+  const goToHead = useCallback(async () => {
+    vibrate();
+    if (!head.hash) return;
+    let loaded = commits;
+    let more = hasMore;
+    if (!loaded.some((c) => c.hash === head.hash) && more) {
+      setSeekingHead(true);
+      for (let n = 0; more && n < GIT_GRAPH_UI.HEAD_SEARCH_MAX_PAGES; n++) {
+        const r = await fileBus.gitGraph(workspace, { skip: loaded.length, limit: GIT_GRAPH_UI.PAGE_SIZE, branch: branchFilter || undefined });
+        if (!r.success) { setSeekingHead(false); setError(r.error); return; }
+        loaded = [...loaded, ...r.commits];
+        more = r.hasMore;
+        if (r.commits.some((c) => c.hash === head.hash)) break;
+      }
+      setSeekingHead(false);
+      setCommits(loaded); setHasMore(more);
+    }
+    const idx = loaded.findIndex((c) => c.hash === head.hash);
+    if (idx < 0) return;
+    // The uncommitted row sits above HEAD whenever it is drawn.
+    const row = idx + (uncommitted > 0 ? 1 : 0);
+    // Two frames: freshly loaded pages must be in the DOM before the scroll measures them.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const el = scrollElRef.current;
+    if (!el) return;
+    el.scrollTo({ top: Math.max(0, row * H - el.clientHeight / 2 + H / 2), behavior: "smooth" });
+    setFlashHash(head.hash);
+    setTimeout(() => setFlashHash(null), GIT_GRAPH_UI.HEAD_FLASH_MS);
+  }, [head.hash, commits, hasMore, uncommitted, fileBus, workspace, branchFilter]);
 
   useEffect(() => {
     fileBus.gitBranchList(workspace).then((r) => { if (r?.success) setBranches(r.branches); });
@@ -299,6 +335,16 @@ export default function GitGraphView({ workspace, fileBus, onShowChanges, onChan
         <span className="text-xs text-text-muted flex-shrink-0">{t("git.commitCount", { count: commits.length })}{hasMore ? "+" : ""}</span>
         <button
           type="button"
+          title={t("git.goToHead")}
+          aria-label={t("git.goToHead")}
+          disabled={!head.hash || seekingHead || loading}
+          onClick={goToHead}
+          className="p-1.5 rounded-brand text-text-muted hover:text-text hover:bg-surface-2 disabled:opacity-40 flex-shrink-0"
+        >
+          {seekingHead ? <Loader2 size={14} className="animate-spin" /> : <Target size={14} />}
+        </button>
+        <button
+          type="button"
           title={t("git.fetch")}
           disabled={fetching}
           onClick={() => { vibrate(); fetchRemotes(); }}
@@ -327,7 +373,7 @@ export default function GitGraphView({ workspace, fileBus, onShowChanges, onChan
                   tabIndex={0}
                   onClick={() => { vibrate(); wip ? onShowChanges?.() : setSelected(c.hash); }}
                   onContextMenu={(e) => openMenu(c.hash, e)}
-                  className="flex items-stretch pr-3 hover:bg-surface-2 active:bg-surface-2 cursor-pointer select-none"
+                  className={`flex items-stretch pr-3 hover:bg-surface-2 active:bg-surface-2 cursor-pointer select-none transition-colors duration-500 ${flashHash === c.hash ? "bg-brand-500/15" : ""}`}
                   style={{ height: H }}
                 >
                   <div className="overflow-hidden flex-shrink-0" style={{ width: Math.min(layout.width * laneWidth, GIT_GRAPH_UI.GRAPH_MAX_WIDTH) + 2 * PAD }}>

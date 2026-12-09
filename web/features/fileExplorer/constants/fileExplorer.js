@@ -309,6 +309,9 @@ export const GIT_GRAPH_UI = {
   HEAD_RING_RADIUS: 7.5,
   HEAD_RING_STROKE: 1.5,
   GRAPH_PAD: 3,
+  // "Go to current commit": how long the HEAD row stays lit, and how many pages to pull looking for it.
+  HEAD_FLASH_MS: 1500,
+  HEAD_SEARCH_MAX_PAGES: 20,
   SHORT_HASH: 7,
   COLORS: ["#0ea5e9", "#f59e0b", "#10b981", "#ef4444", "#a855f7", "#ec4899", "#14b8a6", "#eab308"],
 };

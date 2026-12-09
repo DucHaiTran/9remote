@@ -399,6 +399,7 @@ export default {
     diffTab: "الفرق",
     graphTab: "Graph",
     openGitGraph: "Git Graph",
+    goToHead: "Go to current commit",
     graphNoRepo: "No git repository",
     commitDate: "Date",
     switchedTo: "Switched to {name}",

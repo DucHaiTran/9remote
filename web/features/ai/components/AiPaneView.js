@@ -7,7 +7,7 @@ import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useFleetStore } from "@/shared/stores/fleetStore";
 import { useTheme } from "@/shared/theme/ThemeProvider";
 import { useI18n } from "@/shared/i18n";
-import { RefreshCw, Folder, History, ListChecks, ListTree, Sparkles } from "@/shared/components/ui/Icon";
+import { RefreshCw, GitFork, History, ListChecks, ListTree, Sparkles } from "@/shared/components/ui/Icon";
 import { useSessionStatus } from "@/shared/transport/hostConn";
 import { AiMessagesList } from "./AiMessagesList";
 import { Composer } from "./Composer";
@@ -365,7 +365,7 @@ export const AiPaneView = memo(function AiPaneView({
               className={`relative ${OVERLAY_BTN_CLS}`}
               title={t("terminalPane.openFolderHere")}
             >
-              <Folder size={16} className={OVERLAY_ICON_SM} />
+              <GitFork size={16} className={OVERLAY_ICON_SM} />
               {changedCount > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-semibold text-white bg-brand-500 rounded-full">
                   {changedCount > MAX_CHANGED_BADGE ? `${MAX_CHANGED_BADGE}+` : changedCount}

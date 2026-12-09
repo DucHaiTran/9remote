@@ -481,6 +481,7 @@ export default {
     diffTab: "Diff",
     graphTab: "Graph",
     openGitGraph: "Git Graph",
+    goToHead: "Đến commit hiện tại",
     graphNoRepo: "No git repository",
     commitDate: "Date",
     switchedTo: "Switched to {name}",
