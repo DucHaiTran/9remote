@@ -15,6 +15,7 @@ import { ImageLightbox } from "./ImageLightbox";
 import { vibrate } from "@/shared/utils/vibration";
 import { useAiStore } from "@/shared/stores/aiStore";
 import { useConnectionStore } from "@/shared/stores/connectionStore";
+import { useUIStore } from "@/shared/stores/uiStore";
 import { agentIconUrl, AGENT_ICON_CLS } from "@/features/terminal/constants/agentCli";
 import { useVoiceInput, localeToSpeechLang, useVoiceLang } from "@/shared/hooks/useVoiceInput";
 import { useI18n } from "@/shared/i18n";
@@ -369,6 +370,8 @@ export const Composer = memo(function Composer({
       textareaRef.current.style.height = "26px";
     }
     try { localStorage.removeItem(`9remote_draft_${sessionId}`); } catch {}
+    // A floating soft keyboard leaves the viewport whole (isKeyboardOpen stays false) and covers the reply — drop it.
+    if (!hasKeyboard && !useUIStore.getState().isKeyboardOpen) textareaRef.current?.blur();
 
     // Attachments stay staged for the next prompt; the command still runs.
     if (trimmed.startsWith("!")) {
@@ -384,7 +387,7 @@ export const Composer = memo(function Composer({
     onSend?.(trimmed, {
       attachments: pending.map(({ name, type, content }) => ({ filename: name, type, content }))
     });
-  }, [text, sessionId, onSend, onRunShell, onResolvePermission, setAttachments, addCommand, resolveAlias]);
+  }, [text, sessionId, onSend, onRunShell, onResolvePermission, setAttachments, addCommand, resolveAlias, hasKeyboard]);
 
   // A mobile IME may re-commit the text it held right after the clear.
   const isSentEcho = (value) => Date.now() - justSentRef.current < SENT_ECHO_MS
