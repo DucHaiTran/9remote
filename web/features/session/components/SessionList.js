@@ -22,6 +22,7 @@ import { isHostEnvironment } from "@/shared/utils/localOrigin";
 import { reloadWhenHostReady } from "@/shared/utils/hostReady";
 import SessionBackgroundModal from "@/features/terminal/components/SessionBackgroundModal";
 import WebVersionBadge from "@/shared/components/ui/WebVersionBadge";
+import RecentSessionsButton from "@/features/terminal/components/RecentSessionsButton";
 
 // Mobile-only: on desktop the sidebar already lists workspaces and terminals with more
 // operations, so this screen would only be a larger, weaker copy of it.
@@ -142,7 +143,7 @@ export default function SessionList({
           bar that separated nothing. 9love's screens do the same. Safe-area padding
           for notched phones, where env() is 0 everywhere else. */}
       <header
-        className="relative z-10 pl-[28px] pr-4 py-3 flex items-center justify-between gap-2 flex-shrink-0"
+        className="relative z-20 pl-[28px] pr-4 py-3 flex items-center justify-between gap-2 flex-shrink-0"
         style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top, 0px))" }}
       >
         <div className="flex items-center gap-3 min-w-0">
@@ -158,6 +159,7 @@ export default function SessionList({
         {/* The dock owns remote and settings; this header keeps identity plus the two
             doors that only make sense from the list: pairing (host UI) and add-host. */}
         <div className="flex items-center gap-1 flex-shrink-0">
+          <RecentSessionsButton size={20} includeCurrent buttonClassName="p-2 text-text-muted hover:text-text" />
           <HeaderButton
             icon={RefreshCw}
             iconClass={reloading ? "animate-spin" : ""}
