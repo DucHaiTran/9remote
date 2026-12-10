@@ -43,6 +43,13 @@ export const rawWsIdOf = (scopedId, head) => (
     : null
 );
 
+// The workspace whose folder holds `dir` — the deepest one when they nest.
+export function workspaceHoldingPath(workspaces, dir) {
+  if (!dir) return null;
+  const holds = (w) => w.path && (dir === w.path || dir.startsWith(`${w.path}/`) || dir.startsWith(`${w.path}\\`));
+  return (workspaces || []).filter(holds).sort((a, b) => b.path.length - a.path.length)[0] || null;
+}
+
 // The RAW workspace id a tree should highlight for `scopedId`, or undefined when
 // the active workspace belongs to some other host ("_" = the synthetic ungrouped).
 export function activeWsForHost(scopedId, head) {

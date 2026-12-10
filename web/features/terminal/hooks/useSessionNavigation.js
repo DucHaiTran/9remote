@@ -7,6 +7,7 @@ import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useNotificationStore } from "@/shared/stores/notificationStore";
 import { useFleetStore } from "@/shared/stores/fleetStore";
 import { makeFleetActions } from "@/features/hosts/lib/fleetActions";
+import { workspaceHoldingPath } from "@/features/hosts/lib/fleetTree";
 import { agentLaunchCommand, applySkipPermissions } from "@/features/terminal/constants/agentCli";
 import { OPEN_SESSION_EVENT } from "@/features/terminal/constants/terminalConfig";
 import { OVERLAY_VIEWS } from "@/features/terminal/constants/routeConfig";
@@ -17,7 +18,7 @@ export function useSessionNavigation({
   sessions, currentView, viewStack, setViewStack, pushView, storePopView,
   activeWorkspaceId, setActiveWorkspaceId, activeSessionId,
   addOpenedSession, removeOpenedSession, touchLivePane,
-  createSession, deleteSession, renameSession, busRef,
+  createSession, deleteSession, renameSession, busRef, workspaces = [],
   isDesktop = false, requestFocus = null
 }) {
   const { t } = useI18n();
@@ -181,9 +182,12 @@ export function useSessionNavigation({
     const resumeLine = asUi ? null : applySkipPermissions(agent, row.resume);
     // Created unnamed on purpose: the agent names an auto-named terminal after
     // the conversation it runs, so the tab keeps following that chat's title.
-    createSession(row.name || null, null, activeWorkspaceId, row.cwd || null, (result) => {
+    // Grouped under the workspace whose folder holds the conversation, not whichever one is open.
+    const targetWs = workspaceHoldingPath(workspaces, row.cwd)?.id ?? activeWorkspaceId;
+    createSession(row.name || null, null, targetWs, row.cwd || null, (result) => {
       if (!result?.success) return alertCreateFailed(result?.error);
       if (!result.sessionId) return;
+      setActiveWorkspaceId(targetWs);
       if (resumeLine) useTerminalStore.getState().queueStartup(result.sessionId, resumeLine);
       const agentId = asUi ? `${row.agent}-ui` : row.agent;
       if (agentId) useTerminalStore.getState().setSessionAgent(result.sessionId, agentId);
@@ -201,7 +205,7 @@ export function useSessionNavigation({
       }
       requestFocus?.(result.sessionId);
     });
-  }, [createSession, activeWorkspaceId, addOpenedSession, touchLivePane, alertCreateFailed, replaceTopWithSession, pushView, currentView, requestFocus, busRef]);
+  }, [createSession, workspaces, activeWorkspaceId, setActiveWorkspaceId, addOpenedSession, touchLivePane, alertCreateFailed, replaceTopWithSession, pushView, currentView, requestFocus, busRef]);
 
   // Quick create in the active workspace (header "+" button, Mod+Shift+Enter chord).
   // Always focuses the new pane, unlike handleCreateSession which only does so from

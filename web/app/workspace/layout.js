@@ -25,7 +25,7 @@ import { useTerminalPageViewport } from "@/features/terminal/hooks/useTerminalPa
 import { useWorkspaceFileNav } from "@/features/fileExplorer/hooks/useWorkspaceFileNav";
 import { usePaneRegistry } from "@/features/terminal/hooks/usePaneRegistry";
 import { useSessionNavigation } from "@/features/terminal/hooks/useSessionNavigation";
-import { scopedFleetLists, rawWsIdOf, scopeOf } from "@/features/hosts/lib/fleetTree";
+import { scopedFleetLists, rawWsIdOf, scopeOf, workspaceHoldingPath } from "@/features/hosts/lib/fleetTree";
 import { makeFleetActions } from "@/features/hosts/lib/fleetActions";
 import { useResumeGrace } from "@/shared/hooks/useResumeGrace";
 import { useGlobalShortcuts } from "@/shared/hooks/useGlobalShortcuts";
@@ -431,7 +431,7 @@ export default function WorkspaceLayout({ children }) {
     sessions: allSessions, currentView, viewStack, setViewStack, pushView, storePopView,
     activeWorkspaceId, setActiveWorkspaceId, activeSessionId,
     addOpenedSession, removeOpenedSession, touchLivePane,
-    createSession, deleteSession, renameSession, busRef,
+    createSession, deleteSession, renameSession, busRef, workspaces,
     isDesktop, requestFocus: paneRegistry.requestFocus
   });
 
@@ -518,10 +518,10 @@ export default function WorkspaceLayout({ children }) {
     const agentId = asUi ? `${row.agent}-ui` : row.agent;
     // row.cwd is where the conversation lived on THAT machine — the workspace id
     // only supplies grouping, never the directory to run in.
-    // Grouped under the active workspace when it is on that host, else under the host's
-    // workspace whose folder holds the conversation.
-    const holder = forHost && row.cwd ? (host.workspaces || []).find((w) => w.path && (row.cwd === w.path || row.cwd.startsWith(`${w.path}/`) || row.cwd.startsWith(`${w.path}\\`))) : null;
-    const rawWs = rawWsIdOf(activeWorkspaceId, hostKey) || holder?.id || null;
+    // Grouped under the host's workspace whose folder holds the conversation, else the
+    // active workspace when it is on that host.
+    const holder = workspaceHoldingPath(host.workspaces, row.cwd);
+    const rawWs = holder?.id || rawWsIdOf(activeWorkspaceId, hostKey) || null;
     makeFleetActions(host, { onSelectSession: nav.handleSelectSession })
       .createSession(row.name || null, rawWs && rawWs !== "_" ? rawWs : null, null, row.cwd || null, null, false, false, (result) => {
         if (!result?.success || !result.sessionId) return;
