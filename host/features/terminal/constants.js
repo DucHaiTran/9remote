@@ -191,3 +191,7 @@ export const BYOBU_LAUNCHER_SCRIPT = [
   "  SHELL=\"$start\" byobu",
   "fi"
 ].join("\n") + "\n";
+
+// Recent sessions list shared by every browser of this host (newest first).
+export const RECENT_SESSIONS_MAX = 12;
+export const RECENT_SESSION_ID_MAX_LEN = 128;

@@ -23,6 +23,7 @@ const NO_TABS = [];
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import WorkspaceHeader from "@/features/terminal/components/WorkspaceHeader";
 import { openGitGraph } from "@/features/fileExplorer/lib/openGitGraph";
+import { openWorkspaceFiles } from "@/features/fileExplorer/lib/openWorkspaceFiles";
 import SessionAgentIcon from "@/features/terminal/components/SessionAgentIcon";
 import { isChatEngine, SWITCHABLE_STATES, switchSessionMode } from "@/features/terminal/lib/modeSwitch";
 import ConversationInfoLine from "@/features/terminal/components/ConversationInfoLine";
@@ -392,6 +393,7 @@ export default function HostTree({
                     workspacePath: workspace.path,
                     hostKey: fleetConn ? host.key : null
                   }) : null}
+                  onOpenFiles={workspace?.path && !fleetConn ? () => openWorkspaceFiles({ workspaceId: rawId, workspacePath: workspace.path }) : null}
                   onAddWorkspace={menuAddWorkspace}
                   hostCaption={host.version ? `Host ${host.label || "Local"}: ${host.version}` : null}
                   onRename={actions.renameWorkspace && rawId != null ? () => setWsRename({ id: rawId, value: workspace.name, folder: workspaceFolderName(workspace) }) : null}

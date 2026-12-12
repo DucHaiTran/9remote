@@ -226,3 +226,7 @@ export const SENSITIVE_ABS_PATHS = [
   // /var/root is root's actual home on macOS; /root is the Linux one.
   "/etc/shadow", "/etc/sudoers", "/etc/ssh", "/root", "/var/root", "/private/etc/sudoers"
 ];
+
+// Properties dialog: how long a folder size walk may run, and how many entries it may visit.
+export const FOLDER_SIZE_TIME_BUDGET_MS = 5_000;
+export const FOLDER_SIZE_MAX_ENTRIES = 200_000;

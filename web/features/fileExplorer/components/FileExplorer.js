@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import FileTree from "./FileTree";
 import { addRecentWorkspace } from "./WorkspaceList";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
-import { X, Search, GitBranch, Plus, ChevronLeft, Pencil, Copy, Trash2, File, Folder, Package, FolderOpen, Download, EyeOff } from "@/shared/components/ui/Icon";
+import { X, Search, GitBranch, Plus, ChevronLeft, Pencil, Copy, Trash2, File, Folder, Package, FolderOpen, Download, EyeOff, Info } from "@/shared/components/ui/Icon";
+import FilePropertiesDialog from "./FilePropertiesDialog";
 import { vibrate } from "@/shared/utils/vibration";
 import { DESKTOP_BREAKPOINT } from "@/features/terminal/constants/terminalConfig";
 import { useI18n } from "@/shared/i18n";
@@ -35,6 +36,7 @@ export default function FileExplorer({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [contextMenu, setContextMenu] = useState(null);
+  const [propsFile, setPropsFile] = useState(null);
   const [showNewItemModal, setShowNewItemModal] = useState(false);
   const [newItemType, setNewItemType] = useState("file");
   const [newItemName, setNewItemName] = useState("");
@@ -492,6 +494,13 @@ export default function FileExplorer({
               {t("git.addToGitignore", { defaultValue: "Add to .gitignore" })}
             </button>
             <button
+              onClick={() => { vibrate(); setPropsFile(contextMenu.file); closeContextMenu(); }}
+              className="w-full px-4 py-3 text-left text-text hover:bg-surface-2 flex items-center gap-3 transition-colors"
+            >
+              <Info size={16} />
+              {t("files.properties")}
+            </button>
+            <button
               onClick={() => { vibrate(); handleDelete(contextMenu.file); }}
               className="w-full px-4 py-3 text-left text-red-400 hover:bg-surface-2 flex items-center gap-3 transition-colors"
             >
@@ -501,6 +510,8 @@ export default function FileExplorer({
           </div>
         </>
       )}
+
+      {propsFile && <FilePropertiesDialog file={propsFile} fileBus={fileBus} onClose={() => setPropsFile(null)} />}
 
       {showNewItemModal && (
         <>

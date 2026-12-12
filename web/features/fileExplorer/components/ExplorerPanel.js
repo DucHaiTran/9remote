@@ -18,6 +18,7 @@ import { ConflictModal } from "./FileExplorerModals";
 import { isMac } from "@/features/terminal/constants/shortcuts";
 import { addToGitignore } from "../lib/gitignore.js";
 import { copyText } from "@/shared/utils/clipboard";
+import FilePropertiesDialog from "./FilePropertiesDialog";
 
 const LONG_PRESS_MS = 500;
 const DRAG_MIME = "application/x-file-paths";
@@ -50,6 +51,7 @@ export default function ExplorerPanel({
 }) {
   const { t } = useI18n();
   const [contextMenu, setContextMenu] = useState(null);
+  const [propsFile, setPropsFile] = useState(null);
   const contextMenuRef = useRef(null);
   const contextMenuPos = useClampedMenu(contextMenuRef, contextMenu?.x ?? 0, contextMenu?.y ?? 0);
   const [renameTarget, setRenameTarget] = useState(null);
@@ -584,6 +586,7 @@ export default function ExplorerPanel({
       items.push({ label: "Duplicate", icon: "Copy", action: () => duplicateItem(file) });
       items.push({ label: "Copy Path", icon: "Copy", action: () => copyToClipboard(file.path) });
       items.push({ label: "Copy Relative Path", icon: "Copy", action: () => copyToClipboard(getRelative(file.path)) });
+      items.push({ label: t("files.properties"), icon: "Info", action: () => setPropsFile(file) });
       items.push({ label: t("git.addToGitignore", { defaultValue: "Add to .gitignore" }), icon: "EyeOff", action: () => handleAddToGitignore(file) });
     }
     items.push({
@@ -791,6 +794,7 @@ export default function ExplorerPanel({
         confirmText="Delete"
         cancelText="Cancel"
       />
+      {propsFile && <FilePropertiesDialog file={propsFile} fileBus={fileBus} onClose={() => setPropsFile(null)} />}
     </div>
   );
 }

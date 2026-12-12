@@ -13,6 +13,7 @@ import { isNewer } from "@/shared/utils/versionCompare";
 import { clearAiCache } from "@/features/ai/lib/aiCacheStore";
 import { termLog } from "@/shared/utils/termLog";
 import { debugLog } from "@/shared/utils/debugLog";
+import { bindRecentSync } from "@/features/terminal/lib/recentSync";
 
 // Mobile resume collapses multiple list-refresh triggers into one round-trip.
 const FETCH_COALESCE_MS = 120;
@@ -284,6 +285,8 @@ export function useAgentBus() {
     bus.on("sessionsChanged", () => fetchLists(bus, true));
 
     bus.on("workspacesChanged", () => fetchLists(bus));
+
+    bindRecentSync(bus);
 
 
     // Announce capabilities on first bind in addition to carrier reconnects.

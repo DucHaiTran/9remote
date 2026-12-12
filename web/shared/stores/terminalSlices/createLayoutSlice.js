@@ -81,6 +81,11 @@ export const createLayoutSlice = (set, get) => ({
     if (!id || state.recentSessionIds[0] === id) return state;
     return { recentSessionIds: [id, ...state.recentSessionIds.filter((x) => x !== id)].slice(0, RECENT_SESSIONS_MAX) };
   }),
+  // The host's copy, shared by every browser (see recentSync).
+  setRecentSessionIds: (ids) => set((state) => {
+    const next = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === "string" && x).slice(0, RECENT_SESSIONS_MAX);
+    return next.join(",") === state.recentSessionIds.join(",") ? state : { recentSessionIds: next };
+  }),
   // Drops a session from the list only; the terminal itself stays open.
   removeRecentSession: (id) => set((state) => ({ recentSessionIds: state.recentSessionIds.filter((x) => x !== id) })),
   setTabGroups: (wsKey, value) => set((state) => ({ tabGroupsByWs: { ...state.tabGroupsByWs, [wsKey]: value } })),

@@ -8,6 +8,7 @@ import { setMcpEnabled, MCP_CLIENTS } from "../../../mcp/mcpConfig.js";
 import { readSettings, writeSettings } from "../../../lib/settings.js";
 import { transcribeViaOpencode, MAX_AUDIO_B64_CHARS } from "../opencodeStt.js";
 import { broadcast } from "../../../transport/broadcast.js";
+import { RECENT_SESSIONS_MAX, RECENT_SESSION_ID_MAX_LEN } from "../constants.js";
 
 export function setupPushHandlers(socket, io) {
   // Full 4-state map (idle/working/blocked/done). New name; UI consumes this.
@@ -90,6 +91,20 @@ export function setupPushHandlers(socket, io) {
     // is what mounts these handlers, so a static import would close the cycle.
     const { broadcastServerInfo } = await import("../terminalSocket.js");
     broadcastServerInfo();
+  });
+
+  // Recent sessions follow the user across browsers and machines: the host keeps the list.
+  socket.on("getRecentSessions", (_data, callback) => {
+    const cb = typeof _data === "function" ? _data : callback;
+    cb?.({ success: true, ids: readSettings().recentSessionIds || [] });
+  });
+
+  socket.on("setRecentSessions", ({ ids } = {}, callback) => {
+    if (!Array.isArray(ids)) return callback?.({ success: false, error: "bad-ids" });
+    const clean = [...new Set(ids.filter((x) => typeof x === "string" && x && x.length <= RECENT_SESSION_ID_MAX_LEN))].slice(0, RECENT_SESSIONS_MAX);
+    writeSettings({ recentSessionIds: clean });
+    callback?.({ success: true });
+    broadcast(io, "recentSessions", { ids: clean });
   });
 
   socket.on("getVoiceConfig", (callback) => {

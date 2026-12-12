@@ -5,6 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useAgentBus } from "@/features/session/hooks/useAgentBus";
 import { useSessionStorage } from "@/shared/hooks/useSessionStorage";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
+import { startRecentPush } from "@/features/terminal/lib/recentSync";
 import { useShallow } from "zustand/react/shallow";
 import { useUIStore } from "@/shared/stores/uiStore";
 import { useFileBus } from "@/features/fileExplorer/hooks/useFileBus";
@@ -476,6 +477,8 @@ export default function WorkspaceLayout({ children }) {
   useEffect(() => {
     if (activeSessionId) useTerminalStore.getState().touchRecentSession(activeSessionId);
   }, [activeSessionId]);
+  // Recent list changes go to the main host, which shares them with every other browser.
+  useEffect(() => startRecentPush(() => busRef.current), [busRef]);
   // One stable function in the store; it reads the latest nav through a ref.
   const navRef = useRef(nav);
   navRef.current = nav;

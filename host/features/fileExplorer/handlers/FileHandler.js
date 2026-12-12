@@ -8,6 +8,28 @@ import sharp from "sharp";
 import { IGNORED_DIRS, BINARY_EXTENSIONS, MAX_FILE_SIZE, MAX_MEDIA_SIZE, MAX_IMAGE_RAW_SIZE, MAX_IMAGE_SCALED_SIZE, IMAGE_SCALE_MAX_DIM, MAX_SEARCH_RESULTS, MAX_MATCHES_PER_FILE, MATCH_CONTEXT_CHARS, SEARCH_TIME_BUDGET_MS, SEARCH_YIELD_EVERY, DEFAULT_TREE_DEPTH, MAX_DIR_ENTRIES, MIME_BY_EXT, HEIC_DECODERS, HEIC_DECODE_TIMEOUT_MS, isHeicFile, MAX_WATCHERS, WATCH_BURST_WINDOW_MS, WATCH_BURST_LIMIT, WATCH_BURST_COOLDOWN_MS } from "../constants.js";
 import { CONTROL_RTC_MAX_BYTES } from "../../../lib/transportConstants.js";
 import { isSensitivePath } from "../pathGuard.js";
+import { FOLDER_SIZE_TIME_BUDGET_MS, FOLDER_SIZE_MAX_ENTRIES } from "../constants.js";
+
+// Total bytes under a folder, symlinks not followed. Stops at the time/entry budget and says so.
+async function measureFolder(root) {
+  const deadline = Date.now() + FOLDER_SIZE_TIME_BUDGET_MS;
+  const acc = { size: 0, files: 0, folders: 0, visited: 0, partial: false };
+  const stack = [root];
+  while (stack.length) {
+    if (Date.now() > deadline || acc.visited > FOLDER_SIZE_MAX_ENTRIES) { acc.partial = true; break; }
+    const dir = stack.pop();
+    let entries;
+    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      acc.visited++;
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) { acc.folders++; stack.push(full); continue; }
+      if (!e.isFile()) continue;
+      try { acc.size += (await fs.promises.lstat(full)).size; acc.files++; } catch {}
+    }
+  }
+  return acc;
+}
 
 function isIgnoredDir(name) { return IGNORED_DIRS.includes(name); }
 function isBinaryFile(filename) {
@@ -214,12 +236,16 @@ function buildFileTree(dir, depth, showHidden) {
   for (const entry of entries) {
     if (!showHidden && entry.name.startsWith(".") && entry.name !== ".env" && entry.name !== ".env.example") continue;
     const fullPath = path.join(dir, entry.name);
+    // Modified time for the tree's date column; an unreadable entry just goes without.
+    let modified = null;
+    let size = null;
+    try { const st = fs.statSync(fullPath); modified = st.mtimeMs; size = st.isFile() ? st.size : null; } catch {}
     if (entry.isDirectory()) {
-      const node = { name: entry.name, path: fullPath, type: "folder" };
+      const node = { name: entry.name, path: fullPath, type: "folder", modified };
       if (depth > 0) node.children = buildFileTree(fullPath, depth - 1, showHidden);
       children.push(node);
     } else if (entry.isFile()) {
-      children.push({ name: entry.name, path: fullPath, type: isBinaryFile(entry.name) ? "binary" : "file" });
+      children.push({ name: entry.name, path: fullPath, type: isBinaryFile(entry.name) ? "binary" : "file", modified, size });
     }
   }
   children.sort((a, b) => {
@@ -633,6 +659,49 @@ export function setupFileHandlers(socket) {
       });
       child.unref();
       callback({ success: true });
+    } catch (error) {
+      callback({ success: false, error: error.message });
+    }
+  });
+
+  // Properties dialog: everything stat knows about one entry.
+  socket.on("getFileProperties", async ({ filePath } = {}, callback) => {
+    if (typeof callback !== "function") return;
+    try {
+      if (typeof filePath !== "string" || !filePath) return callback({ success: false, error: "Bad path" });
+      if (isSensitivePath(filePath)) return callback({ success: false, error: "Access denied" });
+      const lst = fs.lstatSync(filePath);
+      const isLink = lst.isSymbolicLink();
+      let st = lst;
+      if (isLink) { try { st = fs.statSync(filePath); } catch {} }
+      const isDir = st.isDirectory();
+      let itemCount = null;
+      let folder = null;
+      if (isDir) {
+        try { itemCount = fs.readdirSync(filePath).length; } catch {}
+        folder = await measureFolder(filePath);
+      }
+      callback({
+        success: true,
+        name: path.basename(filePath),
+        path: filePath,
+        type: isDir ? "folder" : isBinaryFile(filePath) ? "binary" : "file",
+        isSymlink: isLink,
+        linkTarget: isLink ? (() => { try { return fs.readlinkSync(filePath); } catch { return null; } })() : null,
+        size: isDir ? folder.size : st.size,
+        sizeFormatted: formatSize(isDir ? folder.size : st.size),
+        sizePartial: isDir ? folder.partial : false,
+        fileCount: isDir ? folder.files : null,
+        folderCount: isDir ? folder.folders : null,
+        itemCount,
+        modified: st.mtimeMs,
+        created: st.birthtimeMs || null,
+        accessed: st.atimeMs,
+        changed: st.ctimeMs,
+        mode: (st.mode & 0o7777).toString(8).padStart(4, "0"),
+        uid: st.uid,
+        gid: st.gid
+      });
     } catch (error) {
       callback({ success: false, error: error.message });
     }

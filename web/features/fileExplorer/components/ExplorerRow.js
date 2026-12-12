@@ -4,6 +4,7 @@ import { memo } from "react";
 import Icon from "@/shared/components/ui/Icon";
 import { GIT_STATUS_COLORS, EXPLORER_ROW, actionRightFor } from "../constants/fileExplorer.js";
 import { resolveFileIcon, resolveFolderIcon } from "../constants/fileIcons.js";
+import { formatModifiedStamp } from "@/shared/utils/formatters";
 
 const TRUNCATED_NOTE = "Showing first 300 entries — use search for the rest.";
 
@@ -109,6 +110,9 @@ function ExplorerRow({
           <span className={`flex-1 truncate text-text ${nameColor(gitStatus)}`} title={file.name}>{file.name}</span>
         )}
 
+        {!isRenaming && file.modified ? (
+          <span className={`ml-auto shrink-0 pl-1 text-[10px] text-text-subtle tabular-nums ${gitStatus ? "" : "mr-0.5"}`}>{formatModifiedStamp(file.modified)}</span>
+        ) : null}
         {!isRenaming && <GitBadge status={gitStatus} />}
 
         {/* Overflow floats OVER the name (git-panel style, no reserved space) — the

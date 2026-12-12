@@ -4,6 +4,7 @@ import { GIT_STATUS_COLORS } from "../constants/fileExplorer.js";
 import { resolveFileIcon } from "../constants/fileIcons.js";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
+import { formatModifiedStamp } from "@/shared/utils/formatters";
 
 const FILE_ICON_SIZE = 18;
 
@@ -88,6 +89,11 @@ export default function FileTree({
                 )}
               </div>
             </button>
+
+            {/* Its own flex slot, so it can never sit over the menu button. */}
+            {file.modified ? (
+              <span className="shrink-0 text-[11px] text-text-subtle tabular-nums">{formatModifiedStamp(file.modified)}</span>
+            ) : null}
             
             {/* More button (workspace mode only) */}
             {onMoreClick && (

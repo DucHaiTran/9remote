@@ -78,6 +78,15 @@ export function formatDateTime(ms) {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
+// File list date column: "14:05:09" for today, "04/12/2026" for any other day.
+export function formatModifiedStamp(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
+  if (d.toDateString() === new Date().toDateString()) return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  return formatDate(ms);
+}
+
 // Compact last-activity stamp for a list row: "14:05" today, "05/12 14:05" before.
 export function formatShortTime(ms) {
   if (!ms) return "";
