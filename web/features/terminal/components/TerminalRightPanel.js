@@ -15,6 +15,7 @@ import { GIT_REFRESH_EVENT } from "@/features/fileExplorer/constants/fileExplore
 import { useFileBusStore } from "@/shared/stores/fileBusStore";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import ExplorerPanel from "@/features/fileExplorer/components/ExplorerPanel";
+import FileSortButton from "@/features/fileExplorer/components/FileSortButton";
 import ScmPanel from "@/features/fileExplorer/components/ScmPanel";
 import GitGraphView from "@/features/fileExplorer/components/GitGraphView";
 
@@ -368,6 +369,7 @@ function TerminalRightPanel({
                 active={search.show}
               />
               <div className="flex-1" />
+              <FileSortButton size={14} />
               {treeActions?.hasExpanded && (
                 <PanelButton
                   icon={ChevronsDownUp}

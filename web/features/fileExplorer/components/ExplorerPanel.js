@@ -19,6 +19,8 @@ import { isMac } from "@/features/terminal/constants/shortcuts";
 import { addToGitignore } from "../lib/gitignore.js";
 import { copyText } from "@/shared/utils/clipboard";
 import FilePropertiesDialog from "./FilePropertiesDialog";
+import FileSortButton from "./FileSortButton";
+import { useFileSortStore, sortFiles } from "../lib/fileSort";
 
 const LONG_PRESS_MS = 500;
 const DRAG_MIME = "application/x-file-paths";
@@ -52,6 +54,9 @@ export default function ExplorerPanel({
   const { t } = useI18n();
   const [contextMenu, setContextMenu] = useState(null);
   const [propsFile, setPropsFile] = useState(null);
+  const sortKey = useFileSortStore((s) => s.key);
+  const sortDir = useFileSortStore((s) => s.dir);
+  const fileSort = useMemo(() => ({ key: sortKey, dir: sortDir }), [sortKey, sortDir]);
   const contextMenuRef = useRef(null);
   const contextMenuPos = useClampedMenu(contextMenuRef, contextMenu?.x ?? 0, contextMenu?.y ?? 0);
   const [renameTarget, setRenameTarget] = useState(null);
@@ -467,7 +472,7 @@ export default function ExplorerPanel({
       >
         {isFolder && isExpanded && (
           <div>
-            {(tree.get(file.path) || []).map((child) => renderRow(child, depth + 1))}
+            {sortFiles(tree.get(file.path) || [], fileSort).map((child) => renderRow(child, depth + 1))}
             {truncatedDirs.has(file.path) && <TruncatedNote depth={depth + 1} compact={compact} />}
           </div>
         )}
@@ -475,7 +480,7 @@ export default function ExplorerPanel({
     );
   };
 
-  const rootFiles = useMemo(() => tree.get(workspace) || [], [tree, workspace]);
+  const rootFiles = useMemo(() => sortFiles(tree.get(workspace) || [], fileSort), [tree, workspace, fileSort]);
 
   // Auto-expand folders containing git changes when filter is enabled.
   useEffect(() => {
@@ -621,6 +626,7 @@ export default function ExplorerPanel({
           <button onClick={() => openNewItemModal("folder", getNewItemTargetDir())} className={headerBtn} title="New Folder">
             <Icon name="FolderOpen" size={14} />
           </button>
+          <FileSortButton />
           <button onClick={refreshAll} className={headerBtn} title="Refresh">
             <Icon name="RefreshCw" size={14} />
           </button>

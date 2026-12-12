@@ -239,13 +239,15 @@ function buildFileTree(dir, depth, showHidden) {
     // Modified time for the tree's date column; an unreadable entry just goes without.
     let modified = null;
     let size = null;
-    try { const st = fs.statSync(fullPath); modified = st.mtimeMs; size = st.isFile() ? st.size : null; } catch {}
+    let created = null;
+    let mode = null;
+    try { const st = fs.statSync(fullPath); modified = st.mtimeMs; size = st.isFile() ? st.size : null; created = st.birthtimeMs || null; mode = (st.mode & 0o777).toString(8); } catch {}
     if (entry.isDirectory()) {
-      const node = { name: entry.name, path: fullPath, type: "folder", modified };
+      const node = { name: entry.name, path: fullPath, type: "folder", modified, created, mode };
       if (depth > 0) node.children = buildFileTree(fullPath, depth - 1, showHidden);
       children.push(node);
     } else if (entry.isFile()) {
-      children.push({ name: entry.name, path: fullPath, type: isBinaryFile(entry.name) ? "binary" : "file", modified, size });
+      children.push({ name: entry.name, path: fullPath, type: isBinaryFile(entry.name) ? "binary" : "file", modified, size, created, mode });
     }
   }
   children.sort((a, b) => {
@@ -300,7 +302,7 @@ export function setupFileHandlers(socket) {
         try {
           const fullPath = path.join(resolvedPath, entry.name);
           const stat = fs.statSync(fullPath);
-          files.push({ name: entry.name, path: fullPath, type: getFileType(stat, entry.name), size: stat.isFile() ? stat.size : null, sizeFormatted: stat.isFile() ? formatSize(stat.size) : null, modified: stat.mtime.getTime() });
+          files.push({ name: entry.name, path: fullPath, type: getFileType(stat, entry.name), size: stat.isFile() ? stat.size : null, sizeFormatted: stat.isFile() ? formatSize(stat.size) : null, modified: stat.mtime.getTime(), created: stat.birthtimeMs || null, mode: (stat.mode & 0o777).toString(8) });
         } catch {}
       }
 

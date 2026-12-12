@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback } from "react";
 import { addRecentWorkspace, getRecentWorkspaces, updateRecentWorkspacePath } from "@/features/fileExplorer/components/WorkspaceList";
+import { touchRecentFiles } from "@/features/fileExplorer/lib/openWorkspaceFiles";
 
 // File/git/browse navigation between views: opening the files view at the right cwd,
 // workspace selection (recent workspaces), folder browsing, the mobile editor overlay,
@@ -30,6 +31,7 @@ export function useWorkspaceFileNav({
     // Explicit workspace (side panel's "open full") wins over the terminal's cwd
     if (prefWorkspace) {
       addRecentWorkspace(prefWorkspace, scope);
+      touchRecentFiles(prefWorkspace);
       pushView({ type: "files", workspace: prefWorkspace, currentPath: prefWorkspace });
       return;
     }

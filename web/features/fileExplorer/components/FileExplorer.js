@@ -6,6 +6,7 @@ import { addRecentWorkspace } from "./WorkspaceList";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import { X, Search, GitBranch, Plus, ChevronLeft, Pencil, Copy, Trash2, File, Folder, Package, FolderOpen, Download, EyeOff, Info } from "@/shared/components/ui/Icon";
 import FilePropertiesDialog from "./FilePropertiesDialog";
+import FileSortButton from "./FileSortButton";
 import { vibrate } from "@/shared/utils/vibration";
 import { DESKTOP_BREAKPOINT } from "@/features/terminal/constants/terminalConfig";
 import { useI18n } from "@/shared/i18n";
@@ -301,6 +302,8 @@ export default function FileExplorer({
             <FolderOpen className="text-brand-500" size={20} />
           </button>
         )}
+
+        {!isBrowsing && <FileSortButton size={20} className={`${headerBtn} text-brand-500`} />}
 
         {/* Workspace mode: Search button */}
         {!isBrowsing && (

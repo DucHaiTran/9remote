@@ -130,6 +130,18 @@ export default function WorkspaceHeader({
             <GitFork size={mobile ? 18 : 13.5} />
           </button>
         )}
+        {!mobile && onOpenFiles && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); vibrate(); onOpenFiles(); }}
+            disabled={!connected}
+            className="p-0.5 text-text-subtle hover:text-text rounded-[2px] transition-colors disabled:opacity-40"
+            title={t("workspaces.openFiles")}
+            aria-label={t("workspaces.openFiles")}
+          >
+            <FolderOpen size={13.5} />
+          </button>
+        )}
         {onOpenHistory && (
           <button
             type="button"

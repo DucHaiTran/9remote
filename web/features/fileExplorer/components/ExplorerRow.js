@@ -4,7 +4,8 @@ import { memo } from "react";
 import Icon from "@/shared/components/ui/Icon";
 import { GIT_STATUS_COLORS, EXPLORER_ROW, actionRightFor } from "../constants/fileExplorer.js";
 import { resolveFileIcon, resolveFolderIcon } from "../constants/fileIcons.js";
-import { formatModifiedStamp } from "@/shared/utils/formatters";
+import FileColumns from "./FileColumns";
+import { useFileColumnsStore } from "../lib/fileSort";
 
 const TRUNCATED_NOTE = "Showing first 300 entries — use search for the rest.";
 
@@ -47,6 +48,7 @@ function ExplorerRow({
   children
 }) {
   const m = metricsFor(compact);
+  const showGit = useFileColumnsStore((s) => s.columns.git);
   return (
     <div>
       <div
@@ -110,10 +112,8 @@ function ExplorerRow({
           <span className={`flex-1 truncate text-text ${nameColor(gitStatus)}`} title={file.name}>{file.name}</span>
         )}
 
-        {!isRenaming && file.modified ? (
-          <span className={`ml-auto shrink-0 pl-1 text-[10px] text-text-subtle tabular-nums ${gitStatus ? "" : "mr-0.5"}`}>{formatModifiedStamp(file.modified)}</span>
-        ) : null}
-        {!isRenaming && <GitBadge status={gitStatus} />}
+        {!isRenaming && <FileColumns file={file} />}
+        {!isRenaming && showGit && <GitBadge status={gitStatus} />}
 
         {/* Overflow floats OVER the name (git-panel style, no reserved space) — the
             terminal action moved into the context menu. It steps aside only for the badge
@@ -121,7 +121,7 @@ function ExplorerRow({
         {!isRenaming && (
           <div
             className="absolute top-1/2 -translate-y-1/2 flex items-center pl-2 pr-1 rounded-[3px] bg-surface-2 opacity-0 group-hover:opacity-100 transition-opacity"
-            style={{ right: actionRightFor(gitStatus) }}
+            style={{ right: actionRightFor(showGit ? gitStatus : null) }}
           >
             <button
               onClick={(e) => onContextMenu(e, file)}

@@ -78,12 +78,16 @@ export function formatDateTime(ms) {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
-// File list date column: "14:05:09" for today, "04/12/2026" for any other day.
+// File list date column: "14:05:09" today, "Y-14:05:09" yesterday, "04/12/2026" before.
 export function formatModifiedStamp(ms) {
   if (!ms) return "";
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return "";
-  if (d.toDateString() === new Date().toDateString()) return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  const hms = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return hms;
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return `Y-${hms}`;
   return formatDate(ms);
 }
 

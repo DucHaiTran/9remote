@@ -4,7 +4,9 @@ import { GIT_STATUS_COLORS } from "../constants/fileExplorer.js";
 import { resolveFileIcon } from "../constants/fileIcons.js";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
-import { formatModifiedStamp } from "@/shared/utils/formatters";
+import FileColumns from "./FileColumns";
+import { useMemo } from "react";
+import { useFileSortStore, sortFiles, useFileColumnsStore } from "../lib/fileSort";
 
 const FILE_ICON_SIZE = 18;
 
@@ -35,6 +37,10 @@ export default function FileTree({
   workspacePath
 }) {
   const { t } = useI18n();
+  const sortKey = useFileSortStore((s) => s.key);
+  const sortDir = useFileSortStore((s) => s.dir);
+  const columns = useFileColumnsStore((s) => s.columns);
+  const sorted = useMemo(() => sortFiles(files, { key: sortKey, dir: sortDir }), [files, sortKey, sortDir]);
   if (loading) {
     return (
       <div className="flex-1 flex items-center justify-center">
@@ -59,7 +65,7 @@ export default function FileTree({
 
   return (
     <div>
-      {files.map((file, index) => {
+      {sorted.map((file) => {
         const relativePath = getRelativePath(file.path, workspacePath);
         const gitStatus = gitStatusMap[relativePath];
         const statusColor = getStatusColor(gitStatus);
@@ -80,20 +86,18 @@ export default function FileTree({
               <div className="flex-1 min-w-0">
                 <div className={`truncate text-sm ${statusColor || "text-text"}`} title={file.name}>
                   {file.name}
-                  {gitStatus && gitStatus !== "folder-changed" && (
+                  {columns.git && gitStatus && gitStatus !== "folder-changed" && (
                     <span className="ml-2 text-xs opacity-70">[{gitStatus}]</span>
                   )}
                 </div>
-                {file.type !== "folder" && file.sizeFormatted && (
+                {!columns.size && file.type !== "folder" && file.sizeFormatted && (
                   <div className="text-text-subtle text-xs">{file.sizeFormatted}</div>
                 )}
               </div>
             </button>
 
-            {/* Its own flex slot, so it can never sit over the menu button. */}
-            {file.modified ? (
-              <span className="shrink-0 text-[11px] text-text-subtle tabular-nums">{formatModifiedStamp(file.modified)}</span>
-            ) : null}
+            {/* Their own flex slots, so they can never sit over the menu button. */}
+            <FileColumns file={file} textCls="text-[11px]" />
             
             {/* More button (workspace mode only) */}
             {onMoreClick && (
