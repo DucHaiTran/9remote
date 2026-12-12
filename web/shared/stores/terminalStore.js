@@ -64,6 +64,7 @@ export const useTerminalStore = create(
         paneWidths: state.paneWidths,
         tabGroupsByWs: state.tabGroupsByWs || {},
         recentSessionIds: state.recentSessionIds || [],
+        recentPinned: !!state.recentPinned,
         rightPanelOpen: state.rightPanelOpen,
         rightPanelTabs: state.rightPanelTabs,
         rightPanelWidth: state.rightPanelWidth,

@@ -481,7 +481,11 @@ export default function WorkspaceLayout({ children }) {
   navRef.current = nav;
   useEffect(() => {
     useTerminalStore.getState().setJumpToSession((id) => navRef.current.handleSelectSession(id));
-    return () => useTerminalStore.getState().setJumpToSession(null);
+    useTerminalStore.getState().setRenameSessionFor((id, name) => navRef.current.handleRenameSession(id, name));
+    return () => {
+      useTerminalStore.getState().setJumpToSession(null);
+      useTerminalStore.getState().setRenameSessionFor(null);
+    };
   }, []);
 
   const createSessionOnHost = useCallback((name, wsId, shellId, cwd, agent, yolo, nameIsAuto) => {

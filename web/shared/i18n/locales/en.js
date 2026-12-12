@@ -494,6 +494,8 @@ export default {
     byobuAgentHint: "Byobu opens first: a new session starts {agent}, an existing one opens as it is.",
     launchPsmux: "psmux",
     recentSessions: "Recent sessions",
+    recentPin: "Pin beside the terminal",
+    recentUnpin: "Unpin",
     psmuxAgentHint: "Opens a new psmux session running {agent}.",
     plainShell: "Terminal",
     nameLabel: "Name (optional)",

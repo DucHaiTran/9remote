@@ -62,6 +62,7 @@ export const SESSION_SWIPE = { startPx: 14, closePx: 90, maxPx: 140, ratio: 1.5,
 
 export const SIDEBAR_WIDTH = { default: 190, min: 180, max: Infinity };
 export const RIGHT_PANEL_WIDTH = { default: 190, min: 190, max: Infinity };
+export const RECENT_DOCK_WIDTH = 220;
 export const EDITOR_PANEL_WIDTH = { default: 420, min: 280, max: Infinity };
 
 // Buttons user can toggle in settings; Update and Settings are excluded.

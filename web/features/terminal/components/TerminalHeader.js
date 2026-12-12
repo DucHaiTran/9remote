@@ -778,7 +778,7 @@ function TerminalHeader({
       {/* `isSameMachine()` (page served from this very machine) only rules remote
           out for the ACTIVE host — a foreign host in view is a different machine,
           so its own desktop is a legitimate target. */}
-      <RecentSessionsButton className="hidden sm:block" />
+      <RecentSessionsButton className="hidden sm:block" pinnable />
       {showButton("remote") && canRemote && (hostKey || !isSameMachine()) && (
         <button
           onClick={() => { vibrate(); (hostKey ? onOpenRemoteHost : onOpenRemote)?.(hostKey || undefined); }}

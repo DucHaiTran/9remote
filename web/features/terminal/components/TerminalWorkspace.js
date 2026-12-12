@@ -9,7 +9,7 @@ import { makeFleetActions } from "@/features/hosts/lib/fleetActions";
 import { scopedWsId } from "@/features/hosts/lib/fleetTree";
 import { connOf, connForSession, useSessionStatus } from "@/shared/transport/hostConn";
 import { useNotificationStore } from "@/shared/stores/notificationStore";
-import { PANE_WIDTH, PANE_GAP_PX, BG_LIST_TIMEOUT_MS } from "@/features/terminal/constants/terminalConfig";
+import { PANE_WIDTH, PANE_GAP_PX, BG_LIST_TIMEOUT_MS, RECENT_DOCK_WIDTH } from "@/features/terminal/constants/terminalConfig";
 import { derivePaneLayout, mountDelayFor, sessionWorkspaceId, UNGROUPED_KEY } from "@/features/terminal/lib/paneLayout";
 import MobileKeyboard from "@/features/terminal/components/MobileKeyboard";
 import { useFileBusStore } from "@/shared/stores/fileBusStore";
@@ -22,6 +22,7 @@ import TerminalSidebar from "@/features/terminal/components/TerminalSidebar";
 import TerminalStatusBar, { MobileStatusStrip } from "@/features/terminal/components/TerminalStatusBar";
 import MobileDock from "@/features/mobile/components/MobileDock";
 import TerminalRightPanel from "@/features/terminal/components/TerminalRightPanel";
+import RecentSessionsDock from "@/features/terminal/components/RecentSessionsDock";
 import { useWorkspaceChangedCount } from "@/features/terminal/hooks/useWorkspaceChangedCount";
 import TerminalEditorPanel from "@/features/terminal/components/TerminalEditorPanel";
 import OverflowTip from "@/shared/components/ui/OverflowTip";
@@ -182,6 +183,8 @@ function TerminalWorkspace({
   const fullModes = useTerminalStore((s) => s.fullModes || {});
   const fullMode = fullModes[activeWorkspaceId ?? UNGROUPED_KEY] ?? false;
   const hiddenPaneSessionIds = useTerminalStore((s) => s.hiddenPaneSessionIds || []);
+  const recentPinned = useTerminalStore((s) => s.recentPinned);
+  const recentDocked = isDesktop && recentPinned;
   const setRightPanelRoot = useTerminalStore((s) => s.setRightPanelRoot);
   const openRightPanel = useTerminalStore((s) => s.openRightPanel);
   const reorderOpenedSessions = useTerminalStore((s) => s.reorderOpenedSessions);
@@ -412,6 +415,7 @@ function TerminalWorkspace({
   // The side panels' own widths, not the row's: the row spans sidebar + panes + panels and
   // does not change when one toggles, so the deduction has to come from here.
   const sideWidth = (rightPanel?.open && expanded ? rightPanel.width : 0)
+    + (recentDocked ? RECENT_DOCK_WIDTH : 0)
     + (editorOpen && editorExpanded ? editorPanel.width : 0)
     + (mobilePanel?.open && mobilePanel.mode === "pin" ? mobilePanel.width : 0);
 
@@ -951,6 +955,8 @@ function TerminalWorkspace({
         {isDesktop && mobilePanel?.open && (
           <MobileDock busRef={mobilePanel.busRef || activeBusRef} protocolRef={mobilePanel.protocolRef} connected={mobilePanel.connected ?? isConnected} pinSlot={mobilePinSlot} />
         )}
+
+        {recentDocked && <RecentSessionsDock width={RECENT_DOCK_WIDTH} currentId={activeSessionId} />}
 
         {/* Right panel: files / git / worktrees. Slides in over the panes on mobile, with a
             backdrop — otherwise there is no way to dismiss it by tapping away. */}

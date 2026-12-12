@@ -71,6 +71,12 @@ export const createLayoutSlice = (set, get) => ({
   // Closes a terminal on any host, history kept (useSessionNavigation's handleDeleteSession).
   closeSessionFor: null,
   setCloseSessionFor: (fn) => set({ closeSessionFor: fn }),
+  // Host-aware rename for lists outside the workspace view (the Recent sessions popup).
+  renameSessionFor: null,
+  setRenameSessionFor: (fn) => set({ renameSessionFor: fn }),
+  // Desktop: the Recent sessions list docked as a column left of the right panel.
+  recentPinned: false,
+  setRecentPinned: (recentPinned) => set({ recentPinned }),
   touchRecentSession: (id) => set((state) => {
     if (!id || state.recentSessionIds[0] === id) return state;
     return { recentSessionIds: [id, ...state.recentSessionIds.filter((x) => x !== id)].slice(0, RECENT_SESSIONS_MAX) };

@@ -226,7 +226,7 @@ function TerminalSidebar({
           <WebVersionBadge className="text-[9px] leading-none px-1.5 py-0.5" />
         </button>
         <div className="flex items-center gap-0.5 flex-shrink-0">
-          <RecentSessionsButton size={14} buttonClassName="p-1 text-text-muted hover:text-text" />
+          <RecentSessionsButton size={14} buttonClassName="p-1 text-text-muted hover:text-text" pinnable />
           {/* Add another machine — kept here in the brand row, not down in the tree. */}
           <button
             onClick={() => { vibrate(); setAddHostOpen(true); }}
