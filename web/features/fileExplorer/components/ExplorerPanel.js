@@ -42,6 +42,8 @@ export default function ExplorerPanel({
   onSwitchWorkspace,
   onNewTerminal,
   onSearchFolder,
+  onOpenInGraph = null,
+  onCreateWorkspace = null,
   compact = false,
   onlyChanged = false,
   onActions
@@ -552,6 +554,12 @@ export default function ExplorerPanel({
       }
       if (onSearchFolder) {
         items.push({ label: "Search in Folder", icon: "Search", action: () => onSearchFolder(file.path) });
+      }
+      if (onOpenInGraph) {
+        items.push({ label: t("git.openInGraph"), icon: "History", action: () => onOpenInGraph(file.path) });
+      }
+      if (onCreateWorkspace) {
+        items.push({ label: t("workspaces.addFolderAsWorkspace"), icon: "FolderPlus", action: () => onCreateWorkspace(file.path) });
       }
       items.push({ label: "New File", icon: "Plus", action: () => openNewItemModal("file", file.path) });
       items.push({ label: "New Folder", icon: "FolderOpen", action: () => openNewItemModal("folder", file.path) });

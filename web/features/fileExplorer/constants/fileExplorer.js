@@ -298,6 +298,8 @@ export const GIT_GRAPH_UI = {
   PAGE_SIZE: 200,
   // Host caps one page at 1000 (GIT_GRAPH.MAX_PAGE_SIZE); a silent refresh re-reads what is loaded, up to this.
   MAX_PAGE_SIZE: 1000,
+  // "Go to oldest" loads at most this many MAX_PAGE_SIZE pages before jumping to the end.
+  OLDEST_SEARCH_MAX_PAGES: 20,
   DETAIL_CACHE_MAX: 100,
   ROW_HEIGHT: 48,
   LANE_WIDTH: 14,

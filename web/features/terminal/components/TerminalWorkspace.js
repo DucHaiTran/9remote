@@ -5,6 +5,8 @@ import { useI18n } from "@/shared/i18n";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useConnectionStore } from "@/shared/stores/connectionStore";
 import { useFleetStore, emitWhenReady } from "@/shared/stores/fleetStore";
+import { makeFleetActions } from "@/features/hosts/lib/fleetActions";
+import { scopedWsId } from "@/features/hosts/lib/fleetTree";
 import { connOf, connForSession, useSessionStatus } from "@/shared/transport/hostConn";
 import { useNotificationStore } from "@/shared/stores/notificationStore";
 import { PANE_WIDTH, PANE_GAP_PX, BG_LIST_TIMEOUT_MS } from "@/features/terminal/constants/terminalConfig";
@@ -254,6 +256,17 @@ function TerminalWorkspace({
     [rightPanel, baseRoot]
   );
   const handleOpenFilesRoot = useCallback(() => onOpenFiles?.(filesRoot), [onOpenFiles, filesRoot]);
+  // Files tab "Add this folder to new workspace": created on the machine the panel browses.
+  const handleCreateWorkspaceAt = useCallback((folderPath) => {
+    if (!panelsHostKey) return onAddWorkspace?.(folderPath);
+    const host = useFleetStore.getState().hosts[panelsHostKey];
+    if (!host) return;
+    const name = folderPath.split(/[\\/]/).filter(Boolean).pop() || folderPath;
+    makeFleetActions(host, {}).createWorkspace(name, folderPath, (res) => {
+      const ws = res?.workspace || res?.group;
+      if (res?.success && ws?.id) useTerminalStore.getState().setActiveWorkspaceId(scopedWsId(panelsHostKey, ws.id));
+    });
+  }, [panelsHostKey, onAddWorkspace]);
   const workspaceHiddenRepos = useMemo(
     () => activeWorkspace?.hiddenRepos || [],
     [activeWorkspace?.hiddenRepos]
@@ -972,6 +985,7 @@ function TerminalWorkspace({
               onOpenFile={editorPanel?.onOpen}
               onNewTerminal={rightPanel.onNewTerminal}
               onAddWorkspace={onAddWorkspace}
+              onCreateWorkspaceAt={onAddWorkspace ? handleCreateWorkspaceAt : null}
               homeDir={homeDir}
               hiddenRepos={workspaceHiddenRepos}
               changedPerRepo={changedCounts.perRepo}

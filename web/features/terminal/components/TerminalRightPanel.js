@@ -6,7 +6,7 @@ import { ChevronRight, ChevronsDownUp, Eye, EyeOff, ExternalLink, File, Files, F
 import { useI18n } from "@/shared/i18n";
 import { PANEL_HEADER_H_CLASS } from "@/shared/constants/layout";
 import { vibrate } from "@/shared/utils/vibration";
-import { RIGHT_PANEL_WIDTH, DEFAULT_REPO_BRANCHES } from "../constants/terminalConfig";
+import { RIGHT_PANEL_WIDTH, DEFAULT_REPO_BRANCHES, REPO_SCAN } from "../constants/terminalConfig";
 import { useWorkspaceRepos } from "../hooks/useWorkspaceRepos";
 import { refreshWorkspaceChangedCount } from "../hooks/useWorkspaceChangedCount";
 import { useWorkspaceRoots } from "../hooks/useWorkspaceRoots";
@@ -33,7 +33,7 @@ const VISIBLE_TABS = TABS.filter((t) => t.key !== "trees");
 function TerminalRightPanel({
   workspacePath, filesRoot = null, cwdHint = null, fileBus, activeFile,
   tab, onTabChange, width, onResize, onClose,
-  onOpenFile, onNewTerminal, onAddWorkspace, onOpenFiles, homeDir,
+  onOpenFile, onNewTerminal, onAddWorkspace, onCreateWorkspaceAt = null, onOpenFiles, homeDir,
   changedPerRepo = {}, hiddenRepos = [], onHiddenReposChange, isDesktop = true
 }) {
   const { t } = useI18n();
@@ -102,8 +102,41 @@ function TerminalRightPanel({
   // leaving the tab with nothing open; "" stays an explicit "all collapsed".
   const pinnedRepo = gitRepos.some((r) => r.path === openRepo) ? openRepo : undefined;
   const activeRepo = pinnedRepo ?? (openRepo === "" ? null : defaultRepoPath);
-  // The graph always shows one repo: the open one, else the default.
-  const graphRepo = activeRepo || defaultRepoPath;
+  // The graph lists every repo the scan found (clean ones too), plus any the Files tab
+  // sent it that the scan missed (deeper than the scan depth). Picks are per workspace.
+  const [graphState, setGraphState] = useState({ forWorkspace: workspacePath, pick: null, extra: [] });
+  const graphView = graphState.forWorkspace === workspacePath ? graphState : { pick: null, extra: [] };
+  const sortedVisible = [
+    ...visibleRepos.filter(isMainRepo),
+    ...visibleRepos.filter((r) => !isMainRepo(r)).sort((a, b) => (a.relPath || a.path).localeCompare(b.relPath || b.path))
+  ];
+  const graphRepos = [...sortedVisible, ...graphView.extra.filter((x) => !sortedVisible.some((r) => r.path === x.path))];
+  const pickedGraph = graphRepos.some((r) => r.path === graphView.pick) ? graphView.pick : null;
+  // The graph always shows one repo: the picked one, else the open one, else the default.
+  const graphRepo = pickedGraph || activeRepo || defaultRepoPath;
+  const showInGraph = (repoPath, extra = graphView.extra) => {
+    setGraphState({ forWorkspace: workspacePath, pick: repoPath, extra });
+    onTabChange("graph");
+  };
+  const relOf = (p) => (workspacePath && p.startsWith(`${workspacePath}/`) ? p.slice(workspacePath.length + 1) : p);
+  // Files tab → graph: every repo at or under the folder joins the list (a parent of several
+  // clones shows them all); a folder inside one repo opens that repo.
+  const openFolderInGraph = async (folder) => {
+    const res = await activeFileBus.gitScanRepos(folder, REPO_SCAN.deepMaxDepth);
+    const found = (res?.success ? res.repos || [] : []).map((r) => ({ ...r, relPath: relOf(r.path) }));
+    const known = [...graphRepos];
+    if (found.length) {
+      const extra = [...graphView.extra, ...found.filter((r) => !known.some((k) => k.path === r.path))];
+      return showInGraph(found[0].path, extra);
+    }
+    const holder = known
+      .filter((r) => folder === r.path || folder.startsWith(`${r.path}/`))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    if (holder) return showInGraph(holder.path);
+    // Inside a repo the scan never listed (above the workspace): git resolves it from here.
+    const name = folder.split(/[\\/]/).filter(Boolean).pop() || folder;
+    showInGraph(folder, [...graphView.extra, { path: folder, name, relPath: relOf(folder) }]);
+  };
 
   const hideRepo = (repoPath) => onHiddenReposChange?.([...hiddenRepos, repoPath]);
   // Nested repos only: the workspace root has no relPath, and hiding it would leave this
@@ -436,6 +469,8 @@ function TerminalRightPanel({
                 onOpenFile={onOpenFile}
                 onNewTerminal={onNewTerminal}
                 onSearchFolder={handleSearchInFolder}
+                onOpenInGraph={openFolderInGraph}
+                onCreateWorkspace={onCreateWorkspaceAt}
                 compact
                 onActions={root.path === activeRoot || roots.length === 1 ? setTreeActions : undefined}
               />
@@ -445,17 +480,17 @@ function TerminalRightPanel({
           )
         ) : activeTab === "graph" ? (
           <div className="flex-1 min-h-0 flex flex-col">
-            {mainRepos.length + subRepos.length > 1 && (
+            {graphRepos.length > 1 && (
               <select
                 value={graphRepo}
-                onChange={(e) => { vibrate(); setOpenRepo(e.target.value); }}
+                onChange={(e) => { vibrate(); setGraphState({ forWorkspace: workspacePath, pick: e.target.value, extra: graphView.extra }); }}
                 className="mx-2 mt-2 px-2 py-1.5 bg-surface-2 rounded-brand text-xs text-text focus:outline-none flex-shrink-0"
               >
-                {[...mainRepos, ...subRepos].map((r) => <option key={r.path} value={r.path}>{r.relPath || r.name}</option>)}
+                {graphRepos.map((r) => <option key={r.path} value={r.path}>{r.relPath || r.name}</option>)}
               </select>
             )}
-            {mainRepos.length + subRepos.length <= 1 && graphRepo && (() => {
-              const repo = [...mainRepos, ...subRepos].find((r) => r.path === graphRepo);
+            {graphRepos.length <= 1 && graphRepo && (() => {
+              const repo = graphRepos.find((r) => r.path === graphRepo);
               return <FolderStrip name={repo?.relPath || repo?.name || graphRepo.split(/[\\/]/).pop()} branch={repo?.branch} title={graphRepo} />;
             })()}
             {graphRepo ? (
@@ -482,7 +517,7 @@ function TerminalRightPanel({
                 onToggle={() => setOpenRepo(activeRepo === repo.path ? "" : repo.path)}
                 onHide={canHideRepo(repo) ? () => hideRepo(repo.path) : null}
               >
-                <ScmPanel workspace={repo.path} fileBus={activeFileBus} onOpenFile={onOpenFile} tagDiffWithRepo />
+                <ScmPanel workspace={repo.path} fileBus={activeFileBus} onOpenFile={onOpenFile} onShowInGraph={() => showInGraph(repo.path)} tagDiffWithRepo />
               </RepoSection>
             ))}
 
@@ -513,7 +548,7 @@ function TerminalRightPanel({
                   onToggle={() => setOpenRepo(activeRepo === repo.path ? "" : repo.path)}
                   onHide={canHideRepo(repo) ? () => hideRepo(repo.path) : null}
                 >
-                  <ScmPanel workspace={repo.path} fileBus={activeFileBus} onOpenFile={onOpenFile} tagDiffWithRepo />
+                  <ScmPanel workspace={repo.path} fileBus={activeFileBus} onOpenFile={onOpenFile} onShowInGraph={() => showInGraph(repo.path)} tagDiffWithRepo />
                 </RepoSection>
               ))}
               {(hiddenCleanCount > 0 || mutedCount > 0 || !deep) && (

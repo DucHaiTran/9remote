@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Loader2, CloudDownload, ArrowUp, Target } from "@/shared/components/ui/Icon";
+import { Loader2, CloudDownload, ArrowUp, ArrowDown, Target, MoreHorizontal, Globe } from "@/shared/components/ui/Icon";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import PromptDialog from "@/shared/components/ui/PromptDialog";
 import FileContextMenu, { FILE_MENU_ICONS } from "@/shared/components/ui/FileContextMenu";
@@ -12,7 +12,9 @@ import { GIT_GRAPH_UI, GIT_REFRESH_EVENT } from "../constants/fileExplorer.js";
 import { layoutGraph, UNCOMMITTED_HASH } from "../lib/gitGraphLayout.js";
 import GitCommitDetails from "./GitCommitDetails.js";
 import GitPushDialog from "./GitPushDialog";
+import GitRemotesDialog from "./GitRemotesDialog";
 import { readGraphCache, writeGraphCache } from "../lib/gitGraphCache.js";
+import { pushSummary, pullSummary } from "../lib/gitOutput.js";
 import { useBackClose } from "@/shared/hooks/useBackClose";
 import { copyText } from "@/shared/utils/clipboard";
 
@@ -162,6 +164,35 @@ export default function GitGraphView({ workspace, fileBus, onShowChanges, onChan
     setTimeout(() => setFlashHash(null), GIT_GRAPH_UI.HEAD_FLASH_MS);
   }, [head.hash, commits, hasMore, uncommitted, fileBus, workspace, branchFilter]);
 
+  // Newest / oldest: the list's two ends. Oldest pulls the remaining pages first (bounded).
+  const flashRow = (hash) => { setFlashHash(hash); setTimeout(() => setFlashHash(null), GIT_GRAPH_UI.HEAD_FLASH_MS); };
+  const goToNewest = useCallback(() => {
+    scrollElRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    if (commits[0]) flashRow(commits[0].hash);
+  }, [commits]);
+  const goToOldest = useCallback(async () => {
+    let loaded = commits;
+    let more = hasMore;
+    if (more) {
+      setSeekingHead(true);
+      for (let n = 0; more && n < GIT_GRAPH_UI.OLDEST_SEARCH_MAX_PAGES; n++) {
+        const r = await fileBus.gitGraph(workspace, { skip: loaded.length, limit: GIT_GRAPH_UI.MAX_PAGE_SIZE, branch: branchFilter || undefined });
+        if (!r.success) { setSeekingHead(false); setError(r.error); return; }
+        loaded = [...loaded, ...r.commits];
+        more = r.hasMore;
+      }
+      setSeekingHead(false);
+      setCommits(loaded); setHasMore(more);
+    }
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const el = scrollElRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (loaded.length) flashRow(loaded[loaded.length - 1].hash);
+  }, [commits, hasMore, fileBus, workspace, branchFilter]);
+  const [toolsMenu, setToolsMenu] = useState(null); // { x, y }
+  const [remotesOpen, setRemotesOpen] = useState(false);
+
   useEffect(() => {
     fileBus.gitBranchList(workspace).then((r) => { if (r?.success) setBranches(r.branches); });
   }, [workspace, fileBus]);
@@ -197,6 +228,31 @@ export default function GitGraphView({ workspace, fileBus, onShowChanges, onChan
     fileBus.gitBranchList(workspace).then((b) => { if (b?.success) setBranches(b.branches); });
     load();
   }, [fileBus, workspace, load, t]);
+
+  // Push / pull of the checked-out branch, the same calls the Git tab's menu makes.
+  const [syncing, setSyncing] = useState(false);
+  const afterSync = () => { window.dispatchEvent(new CustomEvent(GIT_REFRESH_EVENT)); load(); };
+  const pushCurrent = useCallback(async () => {
+    setSyncing(true);
+    const r = await fileBus.gitPush(workspace);
+    setSyncing(false);
+    // No upstream yet: ask where to push it, as the Git tab does.
+    const text = `${r?.output || ""}\n${r?.error || ""}`;
+    if (!r?.success && head.branch && /no upstream branch|has no upstream|No configured push destination/i.test(text)) {
+      return setPushing({ source: head.branch, label: head.branch, branch: head.branch, upstreamDefault: true });
+    }
+    setNotice({ ok: !!r?.success, text: r?.success ? pushSummary(t, r.output) : (r?.output || r?.error || t("git.pushFailed")) });
+    afterSync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- afterSync only reads stable load
+  }, [fileBus, workspace, head.branch, t, load]);
+  const pullCurrent = useCallback(async () => {
+    setSyncing(true);
+    const r = await fileBus.gitPull(workspace);
+    setSyncing(false);
+    setNotice({ ok: !!r?.success, text: r?.success ? pullSummary(t, r.output) : (r?.output || r?.error || t("git.pullFailed")) });
+    afterSync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- afterSync only reads stable load
+  }, [fileBus, workspace, t, load]);
 
   const ask = (title, message, onConfirm) => setConfirm({ isOpen: true, title, message, onConfirm });
   const askName = (title, onSubmit) => setPrompt({ title, value: "", onSubmit });
@@ -285,6 +341,7 @@ export default function GitGraphView({ workspace, fileBus, onShowChanges, onChan
           source={pushing.source}
           label={pushing.label}
           branch={pushing.branch}
+          upstreamDefault={!!pushing.upstreamDefault}
           onClose={() => setPushing(null)}
           onPushed={(text) => { setNotice({ ok: true, text }); window.dispatchEvent(new CustomEvent(GIT_REFRESH_EVENT)); load(); }}
         />
@@ -352,7 +409,32 @@ export default function GitGraphView({ workspace, fileBus, onShowChanges, onChan
         >
           {fetching ? <Loader2 size={14} className="animate-spin" /> : <CloudDownload size={14} />}
         </button>
+        <button
+          type="button"
+          title={t("git.moreActions")}
+          aria-label={t("git.moreActions")}
+          onClick={(e) => { vibrate(); const r = e.currentTarget.getBoundingClientRect(); setToolsMenu({ x: r.right, y: r.bottom + 4 }); }}
+          className="p-1.5 rounded-brand text-text-muted hover:text-text hover:bg-surface-2 flex-shrink-0"
+        >
+          {syncing ? <Loader2 size={14} className="animate-spin" /> : <MoreHorizontal size={14} />}
+        </button>
       </div>
+      {toolsMenu && (
+        <FileContextMenu
+          x={toolsMenu.x}
+          y={toolsMenu.y}
+          items={[
+            { key: "push", label: t("git.push"), icon: ArrowUp, disabled: syncing || !head.branch, onClick: pushCurrent },
+            { key: "pushTo", label: t("git.pushTo"), icon: ArrowUp, disabled: syncing || !head.branch, onClick: () => setPushing({ source: head.branch, label: head.branch, branch: head.branch }) },
+            { key: "pull", label: t("git.pull"), icon: ArrowDown, disabled: syncing || !head.branch, onClick: pullCurrent },
+            { key: "newest", label: t("git.goToNewest"), icon: ArrowUp, disabled: loading || !commits.length, onClick: goToNewest },
+            { key: "oldest", label: t("git.goToOldest"), icon: ArrowDown, disabled: loading || seekingHead || !commits.length, onClick: goToOldest },
+            { key: "remotes", label: t("git.manageRemotes"), icon: Globe, onClick: () => setRemotesOpen(true) }
+          ]}
+          onClose={() => setToolsMenu(null)}
+        />
+      )}
+      {remotesOpen && <GitRemotesDialog workspace={workspace} fileBus={fileBus} onClose={() => setRemotesOpen(false)} />}
       {noticeBar}
       {error && <div className="px-4 py-2 text-sm text-red-400 border-b border-red-500/40 bg-red-500/15">{error}</div>}
       <div ref={listRef} onScroll={onListScroll} className="flex-1 overflow-y-auto overflow-x-hidden modal-scrollable">

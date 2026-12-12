@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState, useEffect, useCallback, useMemo } from "react";
-import { ChevronDown, ChevronRight, GitBranch, Plus, Minus, Undo2, RefreshCw, ExternalLink, MoreHorizontal, ArrowUp, ArrowDown, CloudDownload, Globe, EyeOff, Folder, FolderOpen, List, ListTree } from "@/shared/components/ui/Icon";
+import { ChevronDown, ChevronRight, GitBranch, Plus, Minus, Undo2, RefreshCw, ExternalLink, MoreHorizontal, ArrowUp, ArrowDown, CloudDownload, Globe, EyeOff, Folder, FolderOpen, List, ListTree, History } from "@/shared/components/ui/Icon";
 import { vibrate } from "@/shared/utils/vibration";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import FileContextMenu from "@/shared/components/ui/FileContextMenu";
@@ -135,7 +135,7 @@ function ScmFolderRow({ node, section, depth, open, t, isTouch, onToggle, onStag
 
 // `onOpenDiff(file)`: show a diff in place (the mobile git screen) instead of opening a diff tab.
 // `onChanged`: called after every status reload, so a host screen can refresh its own copy.
-export default function ScmPanel({ workspace, fileBus, onOpenFile, onOpenDiff, onChanged, tagDiffWithRepo = false }) {
+export default function ScmPanel({ workspace, fileBus, onOpenFile, onOpenDiff, onChanged, onShowInGraph = null, tagDiffWithRepo = false }) {
   const { t } = useI18n();
   const isTouch = useIsTouch();
   const [branch, setBranch] = useState("");
@@ -619,7 +619,8 @@ export default function ScmPanel({ workspace, fileBus, onOpenFile, onOpenDiff, o
             { key: "fetch", label: t("git.fetch"), icon: CloudDownload, onClick: handleFetch },
             { key: "pull", label: t("git.pull"), icon: ArrowDown, onClick: handlePull },
             { key: "stageAll", label: t("git.stageAll"), icon: Plus, disabled: !files.length, onClick: stageAll },
-            { key: "remotes", label: t("git.manageRemotes"), icon: Globe, onClick: () => setRemotesOpen(true) }
+            { key: "remotes", label: t("git.manageRemotes"), icon: Globe, onClick: () => setRemotesOpen(true) },
+            ...(onShowInGraph ? [{ key: "graph", label: t("git.showInGraph"), icon: History, onClick: onShowInGraph }] : [])
           ]}
           onClose={() => setMoreMenu(null)}
         />
