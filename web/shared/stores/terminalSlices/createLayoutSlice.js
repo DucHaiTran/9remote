@@ -81,6 +81,8 @@ export const createLayoutSlice = (set, get) => ({
     if (!id || state.recentSessionIds[0] === id) return state;
     return { recentSessionIds: [id, ...state.recentSessionIds.filter((x) => x !== id)].slice(0, RECENT_SESSIONS_MAX) };
   }),
+  // Drops a session from the list only; the terminal itself stays open.
+  removeRecentSession: (id) => set((state) => ({ recentSessionIds: state.recentSessionIds.filter((x) => x !== id) })),
   setTabGroups: (wsKey, value) => set((state) => ({ tabGroupsByWs: { ...state.tabGroupsByWs, [wsKey]: value } })),
 
   // Pane width per workspace (px). null/missing = auto

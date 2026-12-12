@@ -200,6 +200,7 @@ export default {
     deleteTitle: "Видалити сесію",
     deleteMessage: "Ви впевнені, що хочете видалити \"{name}\"?",
     editName: "Редагувати назву",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -683,6 +684,7 @@ export default {
     extraPanel: "Додаткова панель",
     fileTooLarge: "Файл занадто великий (макс. 5МБ)",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "Не вдалося прочитати файл",
     uploadFailed: "Не вдалося вивантажити файл: {error}"
   },

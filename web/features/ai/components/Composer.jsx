@@ -957,6 +957,12 @@ export const Composer = memo(function Composer({
             images={images.map((a) => ({ name: a.name, dataUrl: `data:${a.type};base64,${a.content}` }))}
             index={at}
             onClose={() => setViewingAttachment(null)}
+            onDelete={(i) => {
+              const next = images[i + 1] || images[i - 1] || null;
+              removeAttachment(images[i].id);
+              setViewingAttachment(next ? next.id : null);
+            }}
+            deleteLabels={{ confirm: t("mobileKeyboard.removeAttachmentConfirm"), yes: t("common.delete"), no: t("common.cancel") }}
           />
         );
       })()}

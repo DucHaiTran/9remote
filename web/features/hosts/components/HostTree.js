@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { copyText } from "@/shared/utils/clipboard";
+import { copySessionId } from "@/features/terminal/lib/copySessionId";
 import { useTreeCollapse, TREE_ROOT } from "@/features/hosts/lib/treeCollapse";
 import {
   Check, Download, EyeOff, GripVertical, Image, Loader2, MoreHorizontal, Pencil, Plus, RotateCw, Sparkles, X, Copy
@@ -530,6 +531,11 @@ export default function HostTree({
                                 icon: Copy,
                                 label: t("files.copyPath"),
                                 onClick: () => copyText(cwdBySession?.[s.id] || s.cwd || s.workspacePath).catch(() => {})
+                              },
+                              {
+                                icon: Copy,
+                                label: t("sessions.copySessionId"),
+                                onClick: () => copySessionId(busTag?.current, s.id, host.statusMap?.[s.id]?.conversationId)
                               },
                               // Same conversation, other surface: the CLI in a terminal ⇄ the chat UI.
                               isChatEngine(agentBySession?.[s.id] ?? s.agent) && busTag?.current && SWITCHABLE_STATES.has(st) && {

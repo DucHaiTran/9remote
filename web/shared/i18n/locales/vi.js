@@ -219,6 +219,7 @@ export default {
     deleteTitle: "Xóa Session",
     deleteMessage: "Bạn có chắc muốn xóa \"{name}\"?",
     editName: "Sửa tên",
+    copySessionId: "Sao chép session ID",
     deleteHistoryClose: "Xoá lịch sử và đóng session",
     deleteHistoryMessageUi: "Transcript của cuộc chat này bị xoá vĩnh viễn, tab mở lại một chat mới.",
     deleteHistoryMessageCli: "CLI agent thoát về shell và transcript của cuộc chat bị xoá vĩnh viễn.",
@@ -774,6 +775,7 @@ export default {
     extraPanel: "Bảng mở rộng",
     fileTooLarge: "File quá lớn (tối đa 5MB)",
     attachTotalTooLarge: "Đã bỏ qua một số tệp: tổng dung lượng đính kèm tối đa {mb}MB",
+    removeAttachmentConfirm: "Xoá ảnh này khỏi đính kèm?",
     readFileFailed: "Không thể đọc file",
     uploadFailed: "Tải file thất bại: {error}"
   },

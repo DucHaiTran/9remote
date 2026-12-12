@@ -200,6 +200,7 @@ export default {
     deleteTitle: "Radera session",
     deleteMessage: "Är du säker på att du vill radera \"{name}\"?",
     editName: "Redigera namn",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -683,6 +684,7 @@ export default {
     extraPanel: "Extra panel",
     fileTooLarge: "Filen är för stor (max 5 MB)",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "Det gick inte att läsa filen",
     uploadFailed: "Det gick inte att ladda upp filen: {error}"
   },

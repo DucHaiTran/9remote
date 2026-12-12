@@ -50,6 +50,7 @@ import {
   createSplit, separateSplit, swapSplit
 } from "@/features/terminal/lib/tabGroups";
 import { copyText } from "@/shared/utils/clipboard";
+import { copySessionId } from "@/features/terminal/lib/copySessionId";
 import { SWITCHABLE_STATES, isChatEngine } from "@/features/terminal/lib/modeSwitch";
 export { SWITCHABLE_STATES, isChatEngine };
 
@@ -978,6 +979,17 @@ function TerminalHeader({
             className="w-full text-left px-2.5 py-1.5 text-xs text-text hover:bg-surface-2/80 rounded-[6px] flex items-center gap-2"
           >
             <Copy size={13} /> {t("files.copyPath")}
+          </button>
+          <button
+            onClick={() => {
+              vibrate();
+              const id = tabMenu.sessionId;
+              copySessionId(connForSession(id).bus, id, sessionStatus[id]?.conversationId);
+              setTabMenu({ sessionId: null, x: 0, y: 0 });
+            }}
+            className="w-full text-left px-2.5 py-1.5 text-xs text-text hover:bg-surface-2/80 rounded-[6px] flex items-center gap-2"
+          >
+            <Copy size={13} /> {t("sessions.copySessionId")}
           </button>
           {isDesktop && (() => {
             const sid = tabMenu.sessionId;

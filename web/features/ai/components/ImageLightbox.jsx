@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, ChevronLeft, ChevronRight, Loader2 } from "@/shared/components/ui/Icon";
+import { X, ChevronLeft, ChevronRight, Loader2, Trash2 } from "@/shared/components/ui/Icon";
 
 // How far a finger has to travel before it is a swipe rather than a tap, and how much of
 // the width it must cover. Coarse on purpose: a pinch or a scroll must never flip the page.
@@ -19,8 +19,11 @@ const ZOOM_MAX = 4;
  * close. It renders through a portal so the pane's own scroll and transforms cannot clip
  * it, and it owns the keyboard while open — the composer underneath must not see Escape.
  */
-export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 0, onClose, fileBus = null }) {
-  const [at, setAt] = useState(index);
+export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 0, onClose, fileBus = null, onDelete = null, deleteLabels = null }) {
+  const [atState, setAt] = useState(index);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // A deleted last picture leaves the index one past the end; show the new last one.
+  const at = Math.min(atState, Math.max(0, images.length - 1));
   const [src, setSrc] = useState(null);
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -37,6 +40,7 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
   useEffect(() => {
     setSrc(null);
     setFailed(false);
+    setConfirmingDelete(false);
     setZoom(1);
     setPan({ x: 0, y: 0 });
     if (current?.dataUrl) { setSrc(current.dataUrl); return; }
@@ -185,6 +189,9 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
     <div
       ref={frameRef}
       className="scrim-lightbox fixed inset-0 z-[9999] flex items-center justify-center select-none"
+      // The viewer owns every touch: without this the browser took a swipe as a scroll of
+      // the chat underneath and cancelled the pointer, so pictures never changed.
+      style={{ touchAction: "none", overscrollBehavior: "contain" }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -208,6 +215,34 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
             </span>
           )}
           <span className="flex-1" />
+          {onDelete && (confirmingDelete ? (
+            <span className="flex shrink-0 items-center gap-1">
+              <span className="text-[11.5px] text-white/75">{deleteLabels?.confirm || "Remove?"}</span>
+              <button
+                type="button"
+                onClick={() => { setConfirmingDelete(false); onDelete(at); }}
+                className="rounded-full bg-red-500/80 px-2.5 py-1 text-[11.5px] font-medium text-white hover:bg-red-500"
+              >
+                {deleteLabels?.yes || "Remove"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(false)}
+                className="rounded-full px-2.5 py-1 text-[11.5px] text-white/70 hover:bg-white/15 hover:text-white"
+              >
+                {deleteLabels?.no || "Cancel"}
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              className="shrink-0 rounded-full p-1.5 text-white/60 transition-colors hover:bg-red-500/30 hover:text-white"
+              title={deleteLabels?.yes || "Remove"}
+            >
+              <Trash2 size={15} />
+            </button>
+          ))}
           <button
             type="button"
             onClick={onClose}

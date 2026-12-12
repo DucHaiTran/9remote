@@ -644,14 +644,18 @@ export const AiMessagesList = memo(function AiMessagesList({
     pageAtRef.current = now;
     // Read anchor node through ref to avoid recreating callback on every streamed token.
     const node = topRef.current;
-    const a = node ? anchorFrom(measure(el, node)) : null;
-    // User-requested paging preserves position; only auto open-time paging pins tail.
-    const pending = a ? { ...a, atBottom: auto && isAtBottomRef.current, node } : null;
     const diagBefore = { hiddenCount, hasOlder, scrollTop: el?.scrollTop ?? 0, scrollHeight: el?.scrollHeight ?? 0 };
+    const before = node ? anchorFrom(measure(el, node)) : null;
     // Expand in-RAM window first; fetch from host only when top is reached.
     let fetched = null;
     if (hiddenCount === 0 && hasOlder) fetched = await onLoadOlder?.();
     termLog("ai-page", "loadMore", { ...diagBefore, fetched });
+    // Measured after the fetch: a reader who scrolled up while the host answered keeps
+    // that place. Reading the tail verdict before the await yanked them back to the bottom.
+    const a = node?.isConnected ? anchorFrom(measure(el, node)) : before;
+    const reading = Date.now() - userInputAtRef.current < USER_SCROLL_INTENT_MS;
+    // User-requested paging preserves position; only auto open-time paging pins tail.
+    const pending = a ? { ...a, atBottom: auto && !reading && isAtBottomRef.current, node } : null;
     // Arm anchor correction to be applied on layout effect commit.
     anchorRef.current = pending;
     setTopId(null);
@@ -777,11 +781,15 @@ export const AiMessagesList = memo(function AiMessagesList({
     }
     // Wholesale rebuild: every id renumbered (hydrate/refresh), or content back from
     // empty. The scroll the teardown caused is not the reader's — re-pin the tail.
-    const replaced = prev.pinned && (prev.id == null || !structureKey.includes(`${prev.id}:`));
+    // A scroll the reader made in the last moment may not have reached handleScroll yet.
+    const readingUp = el && Date.now() - userInputAtRef.current < USER_SCROLL_INTENT_MS
+      && el.scrollHeight - el.scrollTop - el.clientHeight >= AT_BOTTOM_PX;
+    if (readingUp) userTopRef.current = el.scrollTop;
+    const replaced = prev.pinned && !readingUp && (prev.id == null || !structureKey.includes(`${prev.id}:`));
     prevTailRef.current = { id: lastId, pinned: replaced || isAtBottomRef.current };
     if (!el) return;
     // A rebuild under a reader who scrolled up: put them back where they were reading.
-    if (prev.id != null && !prev.pinned && !structureKey.includes(`${prev.id}:`) && userTopRef.current != null) {
+    if (prev.id != null && (!prev.pinned || readingUp) && !structureKey.includes(`${prev.id}:`) && userTopRef.current != null) {
       el.scrollTop = Math.min(userTopRef.current, el.scrollHeight - el.clientHeight);
       return;
     }

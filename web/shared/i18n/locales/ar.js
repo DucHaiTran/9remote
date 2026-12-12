@@ -200,6 +200,7 @@ export default {
     deleteTitle: "حذف الجلسة",
     deleteMessage: "هل أنت متأكد أنك تريد حذف \"{name}\"؟",
     editName: "تعديل الاسم",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -787,6 +788,7 @@ export default {
     extraPanel: "اللوحة الإضافية",
     fileTooLarge: "الملف كبير جدًا (الحد الأقصى 5MB)",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "فشل قراءة الملف",
     uploadFailed: "فشل رفع الملف: {error}"
   },

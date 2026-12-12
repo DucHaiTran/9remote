@@ -200,6 +200,7 @@ export default {
     deleteTitle: "セッションを削除",
     deleteMessage: "\"{name}\" を削除してもよろしいですか？",
     editName: "名前を編集",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -683,6 +684,7 @@ export default {
     extraPanel: "追加パネル",
     fileTooLarge: "ファイルが大きすぎます (最大 5MB)",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "ファイルの読み込みに失敗しました",
     uploadFailed: "ファイルのアップロードに失敗しました: {error}"
   },

@@ -200,6 +200,7 @@ export default {
     deleteTitle: "ลบเซสชัน",
     deleteMessage: "คุณแน่ใจหรือไม่ว่าต้องการลบ \"{name}\"?",
     editName: "แก้ไขชื่อ",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -683,6 +684,7 @@ export default {
     extraPanel: "พาเนลเพิ่มเติม",
     fileTooLarge: "ไฟล์ใหญ่เกินไป (สูงสุด 5MB)",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "อ่านไฟล์ไม่สำเร็จ",
     uploadFailed: "อัปโหลดไฟล์ไม่สำเร็จ: {error}"
   },

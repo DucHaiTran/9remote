@@ -13,6 +13,7 @@ import { useI18n } from "@/shared/i18n";
 import { usePwaInstallStore } from "@/shared/stores/pwaInstallStore";
 import { vibrate } from "@/shared/utils/vibration";
 import { copyText } from "@/shared/utils/clipboard";
+import { copySessionId } from "@/features/terminal/lib/copySessionId";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import WebVersionBadge from "@/shared/components/ui/WebVersionBadge";
 import RecentSessionsButton from "./RecentSessionsButton";
@@ -437,6 +438,17 @@ function TerminalSidebar({
             className="w-full text-left px-2.5 py-1.5 text-xs text-text hover:bg-surface-2/80 rounded-[6px] flex items-center gap-2"
           >
             <Copy size={13} /> {t("files.copyPath")}
+          </button>
+          <button
+            onClick={() => {
+              vibrate();
+              const id = ctxMenu.sessionId;
+              copySessionId(connForSession(id).bus, id, sessionStatus[id]?.conversationId);
+              setCtxMenu(null);
+            }}
+            className="w-full text-left px-2.5 py-1.5 text-xs text-text hover:bg-surface-2/80 rounded-[6px] flex items-center gap-2"
+          >
+            <Copy size={13} /> {t("sessions.copySessionId")}
           </button>
           {ctxAgent && connForSession(ctxMenu.sessionId).bus && (
             <button

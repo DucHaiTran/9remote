@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { X, MoreHorizontal, Pencil, Copy } from "@/shared/components/ui/Icon";
+import { X, MoreHorizontal, Pencil, Copy, EyeOff } from "@/shared/components/ui/Icon";
 import PromptDialog from "@/shared/components/ui/PromptDialog";
 import ConfirmDialog from "@/shared/components/ui/ConfirmDialog";
 import { copyText } from "@/shared/utils/clipboard";
+import { copySessionId } from "@/features/terminal/lib/copySessionId";
 import { connOf } from "@/shared/transport/hostConn";
 import { formatDateTime, formatMegabytes } from "@/shared/utils/formatters";
 import { vibrate } from "@/shared/utils/vibration";
@@ -17,8 +18,11 @@ import SessionAgentIcon from "./SessionAgentIcon";
 // Sessions shown most recently, on any host, each with a ⋯ strip (rename / copy path /
 // close). Shared by the Recent popup and the desktop's pinned column.
 // `includeCurrent`: also list the newest entry (the session on screen), marked as current.
-export function useRecentRows(includeCurrent) {
-  const recentIds = useTerminalStore((s) => s.recentSessionIds);
+const CONVERSATION_ID_SHORT = 8;
+
+export function useRecentRows(includeCurrent, ids = null) {
+  const storeIds = useTerminalStore((s) => s.recentSessionIds);
+  const recentIds = ids || storeIds;
   const hosts = useFleetStore((s) => s.hosts);
   return useMemo(() => {
     const out = [];
@@ -106,6 +110,13 @@ export default function RecentSessionsList({ rows, currentId = null, onPicked, c
             </div>
             {actionsFor === row.s.id && (
               <div className="flex flex-wrap gap-1 mx-2 mb-1 p-1 rounded-brand bg-surface-2">
+                {/* Same caption as the other session menus: host version, conversation id and size. */}
+                <div className="w-full px-1.5 pt-0.5 pb-1 border-b border-border-subtle text-[10px] font-mono text-text-subtle flex flex-col gap-0.5 min-w-0">
+                  {row.host.version && <span className="truncate">Host {row.host.label || "Local"}: {row.host.version}</span>}
+                  <span className="truncate select-text" title={conv?.conversationId || row.s.id}>
+                    {(conv?.conversationId || row.s.id).slice(0, CONVERSATION_ID_SHORT)}{conv?.size ? ` · ${formatMegabytes(conv.size)}` : ""}
+                  </span>
+                </div>
                 {renameSessionFor && (
                   <button type="button" className={`${actionCls} text-text`} onClick={() => { vibrate(); setRenaming({ id: row.s.id, name: row.s.name || "", value: row.s.name || "" }); }}>
                     <Pencil size={13} /> {t("common.rename")}
@@ -123,11 +134,32 @@ export default function RecentSessionsList({ rows, currentId = null, onPicked, c
                 >
                   <Copy size={13} /> {t("files.copyPath")}
                 </button>
+                <button
+                  type="button"
+                  className={`${actionCls} text-text`}
+                  onClick={() => {
+                    vibrate();
+                    copySessionId(connOf(row.host.key).bus, row.s.id, info[row.s.id]?.conversationId);
+                    setActionsFor(null);
+                  }}
+                >
+                  <Copy size={13} /> {t("sessions.copySessionId")}
+                </button>
+                <button
+                  type="button"
+                  className={`${actionCls} text-text`}
+                  onClick={() => { vibrate(); useTerminalStore.getState().removeRecentSession(row.s.id); setActionsFor(null); }}
+                >
+                  <EyeOff size={13} /> {t("terminal.recentRemove")}
+                </button>
                 {closeSessionFor && (
                   <button type="button" className={`${actionCls} text-danger`} onClick={() => { vibrate(); setClosing(row.s); setActionsFor(null); }}>
                     <X size={13} /> {t("common.close")}
                   </button>
                 )}
+                <button type="button" className={`${actionCls} text-text-muted`} onClick={() => { vibrate(); setActionsFor(null); }}>
+                  {t("common.cancel")}
+                </button>
               </div>
             )}
           </div>

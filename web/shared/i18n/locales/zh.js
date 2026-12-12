@@ -200,6 +200,7 @@ export default {
     deleteTitle: "删除会话",
     deleteMessage: "您确定要删除 \"{name}\" 吗？",
     editName: "编辑名称",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -683,6 +684,7 @@ export default {
     extraPanel: "额外面板",
     fileTooLarge: "文件过大（最大 5MB）",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "读取文件失败",
     uploadFailed: "上传文件失败：{error}"
   },

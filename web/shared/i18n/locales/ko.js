@@ -200,6 +200,7 @@ export default {
     deleteTitle: "세션 삭제",
     deleteMessage: "정말로 \"{name}\"을(를) 삭제하시겠습니까?",
     editName: "이름 편집",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -683,6 +684,7 @@ export default {
     extraPanel: "추가 패널",
     fileTooLarge: "파일이 너무 큽니다 (최대 5MB)",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "파일 읽기 실패",
     uploadFailed: "파일 업로드 실패: {error}"
   },

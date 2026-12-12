@@ -200,6 +200,7 @@ export default {
     deleteTitle: "Oturumu Sil",
     deleteMessage: "\"{name}\" oturumunu silmek istediğinizden emin misiniz?",
     editName: "Adı düzenle",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -683,6 +684,7 @@ export default {
     extraPanel: "Ekstra Panel",
     fileTooLarge: "Dosya çok büyük (maks 5MB)",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "Dosya okunamadı",
     uploadFailed: "Dosya yüklenemedi: {error}"
   },

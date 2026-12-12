@@ -200,6 +200,7 @@ export default {
     deleteTitle: "Удалить сессию",
     deleteMessage: "Вы уверены, что хотите удалить \"{name}\"?",
     editName: "Изменить имя",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -683,6 +684,7 @@ export default {
     extraPanel: "Дополнительная панель",
     fileTooLarge: "Файл слишком большой (макс. 5 МБ)",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "Не удалось прочитать файл",
     uploadFailed: "Не удалось загрузить файл: {error}"
   },

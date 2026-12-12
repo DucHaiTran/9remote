@@ -200,6 +200,7 @@ export default {
     deleteTitle: "حذف نشست",
     deleteMessage: "آیا مطمئن هستید که می‌خواهید \"{name}\" را حذف کنید؟",
     editName: "ویرایش نام",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -787,6 +788,7 @@ export default {
     extraPanel: "پنل اضافی",
     fileTooLarge: "فایل خیلی بزرگ است (حداکثر ۵ مگابایت)",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "خواندن فایل ناموفق بود",
     uploadFailed: "آپلود فایل ناموفق بود: {error}"
   },

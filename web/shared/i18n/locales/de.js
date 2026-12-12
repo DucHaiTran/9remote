@@ -200,6 +200,7 @@ export default {
     deleteTitle: "Sitzung löschen",
     deleteMessage: "Möchten Sie \"{name}\" wirklich löschen?",
     editName: "Namen bearbeiten",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -683,6 +684,7 @@ export default {
     extraPanel: "Zusatzbereich",
     fileTooLarge: "Datei zu groß (max 5 MB)",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "Datei konnte nicht gelesen werden",
     uploadFailed: "Datei konnte nicht hochgeladen werden: {error}"
   },

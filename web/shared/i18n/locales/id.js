@@ -200,6 +200,7 @@ export default {
     deleteTitle: "Hapus Sesi",
     deleteMessage: "Apakah Anda yakin ingin menghapus \"{name}\"?",
     editName: "Ubah nama",
+    copySessionId: "Copy session ID",
     deleteHistoryClose: "Delete history & close session",
     deleteHistoryMessageUi: "This chat's conversation transcript is deleted for good, and the tab starts a fresh chat.",
     deleteHistoryMessageCli: "The agent CLI exits back to the shell and its conversation transcript is deleted for good.",
@@ -683,6 +684,7 @@ export default {
     extraPanel: "Panel Tambahan",
     fileTooLarge: "Berkas terlalu besar (maks 5MB)",
     attachTotalTooLarge: "Some files were skipped: attachments are limited to {mb}MB in total",
+    removeAttachmentConfirm: "Remove this image?",
     readFileFailed: "Gagal membaca berkas",
     uploadFailed: "Gagal mengunggah berkas: {error}"
   },
