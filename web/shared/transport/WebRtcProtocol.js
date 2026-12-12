@@ -552,11 +552,15 @@ export class WebRtcProtocol extends BaseProtocol {
     try {
       if (msg.type === "answer") {
         // Ignore duplicate answer to prevent setRemoteDescription throw.
-        if (this._answerApplied || this._pc.signalingState === "stable") {
+        // Two copies can land together (relay + direct): the first is still verifying when
+        // the second checks, so the claim is taken before any await.
+        if (this._answerApplied || this._answerClaimed === this._pc || this._pc.signalingState === "stable") {
           debugLog("transport", "[rtc] duplicate answer ignored");
           termLog("switch", "rtc duplicate answer ignored");
           return;
         }
+        const pc = this._pc;
+        this._answerClaimed = pc;
         // Verify signed answer against pinned host key or pairing fp2.
         if (msg.pub && msg.sig) {
           const rejectReason = await this._verifyHostAnswer(msg);
@@ -568,7 +572,12 @@ export class WebRtcProtocol extends BaseProtocol {
             return;
           }
         }
-        await this._pc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: msg.sdp }));
+        // The peer may have been torn down or rebuilt while the signature was checked.
+        if (this._pc !== pc || pc.signalingState !== "have-local-offer") {
+          termLog("switch", "rtc answer dropped (peer moved on)");
+          return;
+        }
+        await pc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: msg.sdp }));
         this._answerApplied = true;
         debugLog("transport", "[rtc] answer set");
         termLog("switch", "rtc answer applied");

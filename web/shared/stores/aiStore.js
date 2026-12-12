@@ -48,6 +48,8 @@ const INITIAL_SESSION_STATE = {
 };
 
 // Persisted slices keep prefs only — always read through the defaults.
+// Metadata values are plain JSON (strings, skill lists, option arrays), so content equality is safe.
+const sameMetaValue = (a, b) => Object.is(a, b) || (a && b && typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
 const sessionOf = (state, sessionId) => ({ ...INITIAL_SESSION_STATE, ...state.bySession[sessionId] });
 
 // Settle tool rows of ended tasks from the whole list — a restart hydrates rows already dead; idempotent.
@@ -260,6 +262,9 @@ export const useAiStore = create(
       setMetadata: (sessionId, metadata) => {
         set((state) => {
           const curr = sessionOf(state, sessionId);
+          // Hosts repeat init/model notices; an unchanged one must not re-render every pane.
+          const prev = curr.metadata || {};
+          if (Object.keys(metadata || {}).every((k) => sameMetaValue(prev[k], metadata[k]))) return state;
           return {
             bySession: {
               ...state.bySession,
