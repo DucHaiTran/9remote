@@ -50,6 +50,8 @@ const PAGE_COOLDOWN_MS = 300;
 
 // Throttle interval for following streaming text growth; one catch-up per window, no per-chunk spam.
 const SCROLL_FOLLOW_THROTTLE_MS = 150;
+// A scroll within this long after a wheel/touch/key/pointer input is the reader's own.
+const USER_SCROLL_INTENT_MS = 1000;
 // Poll limit while waiting for engine to make conversation rewindable.
 const REWIND_ASKS_MAX = 6;
 
@@ -440,6 +442,15 @@ export const AiMessagesList = memo(function AiMessagesList({
   // Set while the list has no box. The engine's own reset scroll event lands after the
   // box is back but before the resize callback — it must not overwrite the saved place.
   const wasHiddenRef = useRef(false);
+  // The reader's at-bottom verdict for the list that was on screen before this one.
+  // A hydrate rebuilds every id, and the teardown's clamp to top reads as "the reader
+  // left the bottom" — so the verdict rides here across the rebuild instead of
+  // trusting the live flag the clamp scrambled. The reader's own scrolls update it.
+  const prevTailRef = useRef({ id: null, pinned: true });
+  // Last wheel/touch/key/pointer input on the list: tells the reader's scrolls from ours.
+  const userInputAtRef = useRef(0);
+  // Offset the reader last scrolled to themselves — a rebuild's clamp to 0 never writes it.
+  const userTopRef = useRef(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [visibleBytes, setVisibleBytes] = useState(PAGE_BUDGET_BYTES);
   // The mounted window's top, kept across renders so appends never move it: recomputing it
@@ -697,6 +708,11 @@ export const AiMessagesList = memo(function AiMessagesList({
       isAtBottomRef.current = atBottom;
       setShowScrollBottom(!atBottom && distanceToBottom > 140);
       lastScrollRef.current = { top: el.scrollTop, atBottom, key: structureKeyRef.current };
+      // Reading up while a hydrate is still on its way: the rebuild must not pull back down.
+      if (Date.now() - userInputAtRef.current < USER_SCROLL_INTENT_MS) {
+        prevTailRef.current = { ...prevTailRef.current, pinned: atBottom };
+        userTopRef.current = atBottom ? null : el.scrollTop;
+      }
       updateActivePrompt();
       if (el.scrollTop < LOAD_MORE_THRESHOLD_PX && (hiddenCount > 0 || hasOlder)) {
         handleLoadMore();
@@ -739,11 +755,14 @@ export const AiMessagesList = memo(function AiMessagesList({
   // Stable ref callback tracks slot 0 element for scroll anchoring.
   const slot0Ref = useCallback((n) => { topRef.current = n; }, []);
 
-  // The reader's at-bottom verdict for the list that was on screen before this one.
-  // A hydrate rebuilds every id, and the teardown's clamp to top reads as "the reader
-  // left the bottom" — so the verdict rides here across the rebuild instead of
-  // trusting the live flag the clamp scrambled.
-  const prevTailRef = useRef({ id: null, pinned: true });
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const mark = () => { userInputAtRef.current = Date.now(); };
+    const events = ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"];
+    events.forEach((type) => el.addEventListener(type, mark, { passive: true }));
+    return () => events.forEach((type) => el.removeEventListener(type, mark));
+  }, []);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -761,6 +780,11 @@ export const AiMessagesList = memo(function AiMessagesList({
     const replaced = prev.pinned && (prev.id == null || !structureKey.includes(`${prev.id}:`));
     prevTailRef.current = { id: lastId, pinned: replaced || isAtBottomRef.current };
     if (!el) return;
+    // A rebuild under a reader who scrolled up: put them back where they were reading.
+    if (prev.id != null && !prev.pinned && !structureKey.includes(`${prev.id}:`) && userTopRef.current != null) {
+      el.scrollTop = Math.min(userTopRef.current, el.scrollHeight - el.clientHeight);
+      return;
+    }
     if (!replaced && !isAtBottomRef.current) return;
     el.scrollTop = el.scrollHeight;
     if (replaced) {
