@@ -1,7 +1,8 @@
 "use client";
 
 import { memo, useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { Send, Square, Terminal, FileCode, Folder, Zap, ChevronUp, Check, X, Paperclip, Image as ImageIcon, Mic, MicOff, History, Search, AlertCircle, RotateCw, Braces } from "@/shared/components/ui/Icon";
+import { Send, Square, Terminal, FileCode, Folder, Zap, ChevronUp, Check, X, Paperclip, Image as ImageIcon, Mic, MicOff, History, Search, AlertCircle, RotateCw, Braces, Pencil, Copy } from "@/shared/components/ui/Icon";
+import { copyText } from "@/shared/utils/clipboard";
 import CodeModeBadge from "./CodeModeBadge";
 import { ENGINE_INFO, SKIP_BEHAVIOR, SKIP_MESSAGE } from "../constants";
 import { getEngineConfig } from "../registry";
@@ -416,6 +417,15 @@ export const Composer = memo(function Composer({
     setText((prev) => (prev.trim() ? `${lost.text}\n${prev}` : lost.text));
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, [sessionId]);
+  // Queued message back into the box: out of the queue, text prepended to any draft. The host
+  // keeps only attachment names in the queue it reports, so files have to be added again.
+  const editQueueItem = useCallback((item) => {
+    if (item.attachments?.length && !window.confirm(t("ai.editQueuedAttachments", { count: item.attachments.length }))) return;
+    vibrate();
+    onRemoveQueueItem?.(item.id);
+    setText((prev) => (prev.trim() ? `${item.text}\n${prev}` : item.text));
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, [onRemoveQueueItem, t]);
   const dismissPromptError = useCallback(() => {
     const lost = useAiStore.getState().bySession[sessionId]?.promptError;
     if (lost) removePendingWithin(sessionId, lost.text);
@@ -907,6 +917,22 @@ export const Composer = memo(function Composer({
                     <Send size={13} />
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => { vibrate(); copyText(item.text); }}
+                  className="text-text-muted hover:text-text p-1 rounded hover:bg-surface-2 transition-colors cursor-pointer"
+                  title={t("common.copy")}
+                >
+                  <Copy size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => editQueueItem(item)}
+                  className="text-text-muted hover:text-text p-1 rounded hover:bg-surface-2 transition-colors cursor-pointer"
+                  title={t("ai.editQueued")}
+                >
+                  <Pencil size={13} />
+                </button>
                 <button
                   type="button"
                   onClick={() => { vibrate(); onRemoveQueueItem?.(item.id); }}
