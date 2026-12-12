@@ -104,7 +104,9 @@ export const HISTORY_FETCH = {
 };
 
 export const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024;
-export const MAX_ATTACHMENTS = 5;
+export const MAX_ATTACHMENTS = 20;
+// All staged files together — one prompt carries them in a single message to the host and model.
+export const MAX_ATTACHMENTS_TOTAL_SIZE = 25 * 1024 * 1024;
 // Wait for the host to take an attachment: a base, plus time for the bytes themselves —
 // a 600 KB screenshot over a tunnel, then the host's clipboard write, took longer than a
 // flat 3 s and was put back in the tray although it had arrived.

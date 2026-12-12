@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
-import { MAX_ATTACHMENT_SIZE, MAX_ATTACHMENTS, CLIPBOARD_ATTACH_TIMEOUT, CLIPBOARD_ATTACH_MS_PER_KB } from "@/features/terminal/constants/terminalConfig";
+import { MAX_ATTACHMENT_SIZE, MAX_ATTACHMENTS, MAX_ATTACHMENTS_TOTAL_SIZE, CLIPBOARD_ATTACH_TIMEOUT, CLIPBOARD_ATTACH_MS_PER_KB } from "@/features/terminal/constants/terminalConfig";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
 
@@ -29,10 +29,18 @@ export function useAttachments({ bus, sessionId }) {
   const addFiles = useCallback(async (files) => {
     const room = MAX_ATTACHMENTS - attachments.length;
     if (room <= 0) return;
-    const picked = Array.from(files).slice(0, room);
+    // Files past the combined size cap are left out (in order), with one notice.
+    let total = attachments.reduce((n, a) => n + (a.size || 0), 0);
+    const picked = [];
+    for (const file of Array.from(files).slice(0, room)) {
+      if (total + file.size > MAX_ATTACHMENTS_TOTAL_SIZE) continue;
+      total += file.size;
+      picked.push(file);
+    }
+    if (picked.length < Math.min(files.length, room)) alert(t("mobileKeyboard.attachTotalTooLarge", { mb: MAX_ATTACHMENTS_TOTAL_SIZE / 1024 / 1024 }));
     const entries = (await Promise.all(picked.map(fileToAttachment))).filter(Boolean);
     if (entries.length) { vibrate(); setAttachments((prev) => [...prev, ...entries]); }
-  }, [attachments.length, fileToAttachment]);
+  }, [attachments, fileToAttachment, t]);
 
   const removeAttachment = useCallback((id) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
