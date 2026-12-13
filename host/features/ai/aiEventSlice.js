@@ -142,8 +142,27 @@ export function replayWindow(events, maxBytes) {
   // earlier and still be outside this budget.
   const tail = drawable(newestFit(inTurn, maxBytes));
   const window = tail.some(isContentEvent) ? tail : standaloneWindow(inTurn, maxBytes);
+  const pinned = pinLastPrompt(usable, window, maxBytes);
+  if (pinned) return pinned;
   const hasMore = from > 0 || window.length < usable.length;
   return { events: window, hasMore, fromSeq: window[0]?.seq ?? 0 };
+}
+
+// A long last turn pushes its own prompt out of the window, and the pane opened on the
+// middle of an answer with no question above it. Lead with that prompt, then the newest
+// events after it; the steps between are a gap the client pages in from `fromSeq`.
+function pinLastPrompt(usable, window, maxBytes) {
+  if (!window.length) return null;
+  let p = usable.length - 1;
+  while (p >= 0 && usable[p].event !== "user_message") p--;
+  if (p < 0) return null;
+  const prompt = usable[p];
+  if (window.includes(prompt) || (prompt.seq ?? 0) >= (window[0].seq ?? 0)) return null;
+  const promptBytes = aiEventBytes(prompt) + 1;
+  if (promptBytes > maxBytes / 2) return null;
+  const tail = drawable(newestFit(usable.slice(p + 1), maxBytes - promptBytes));
+  if (!tail.some(isContentEvent)) return null;
+  return { events: [prompt, ...tail], hasMore: true, fromSeq: tail[0].seq ?? 0, pinnedSeq: prompt.seq ?? null };
 }
 
 // A turn wider than the budget spends its tail on sub-agent cards whose spawner is out

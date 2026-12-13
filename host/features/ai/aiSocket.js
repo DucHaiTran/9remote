@@ -194,10 +194,12 @@ async function doorSession(session, engine = session.engine) {
 
 // Replay window plus state a client cannot rebuild from it; only valid after doorSession's rebuild.
 export function publicSession(session) {
-  const { events, hasMore } = replayWindow(session.history, AI_REPLAY_BYTES);
+  const { events, hasMore, fromSeq, pinnedSeq } = replayWindow(session.history, AI_REPLAY_BYTES);
   return {
     events,
     hasMore,
+    // Set when the window leads with the last prompt ahead of a gap: paging starts at fromSeq.
+    ...(pinnedSeq != null ? { pinnedSeq, fromSeq } : {}),
     isTurnRunning: session.isTurnRunning,
     asleep: Boolean(session.asleep),
     // Host-clock durations, so a mid-turn join counts from the real start, not its own join.

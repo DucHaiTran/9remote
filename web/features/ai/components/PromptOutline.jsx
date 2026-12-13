@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef, useState } from "react";
-import { ListTree, Copy, Check, GitFork, ChevronDown, ChevronRight, Loader2, ArrowUpDown, ChartColumn } from "@/shared/components/ui/Icon";
+import { ListTree, Copy, Check, GitFork, ChevronDown, ChevronRight, Loader2, ArrowUpDown, ChartColumn, ArrowUpToLine, ArrowDownToLine } from "@/shared/components/ui/Icon";
 import { promptUsageFromEnd, cacheHitRate, percent, usd } from "../lib/usageStore";
 import { useI18n } from "@/shared/i18n";
 import { vibrate } from "@/shared/utils/vibration";
@@ -17,6 +17,13 @@ const ACTION_BTN = "p-1.5 rounded-[3px] text-text-muted hover:text-text hover:bg
 export const PromptOutlineModal = memo(function PromptOutlineModal({ entries, activeId, onJump, onFork, onPromptText, usage = null, onOpenUsage = null, onClose }) {
   const { t } = useI18n();
   const activeRef = useRef(null);
+  const listRef = useRef(null);
+  // The list's two ends: the first prompt of the chat and the latest one.
+  const scrollToEnd = (end) => {
+    vibrate();
+    const el = listRef.current;
+    if (el) el.scrollTo({ top: end === "newest" ? el.scrollHeight : 0, behavior: "smooth" });
+  };
   const [expanded, setExpanded] = useState({});
   const [fullText, setFullText] = useState({});
   const [loadingId, setLoadingId] = useState(null);
@@ -65,6 +72,12 @@ export const PromptOutlineModal = memo(function PromptOutlineModal({ entries, ac
       onClose={onClose}
       actions={(
         <>
+          <button type="button" onClick={() => scrollToEnd("oldest")} className="p-1.5 rounded-[4px] text-text-muted hover:text-text hover:bg-surface-2" title={t("sessions.promptOldest")}>
+            <ArrowUpToLine size={13} />
+          </button>
+          <button type="button" onClick={() => scrollToEnd("newest")} className="p-1.5 rounded-[4px] text-text-muted hover:text-text hover:bg-surface-2" title={t("sessions.promptNewest")}>
+            <ArrowDownToLine size={13} />
+          </button>
           {usage?.prompts?.length > 0 && <button
             type="button"
             onClick={() => { vibrate(); setByCost((v) => !v); }}
@@ -81,7 +94,7 @@ export const PromptOutlineModal = memo(function PromptOutlineModal({ entries, ac
         </>
       )}
     >
-      <div className="p-3 flex-1 overflow-y-auto flex flex-col gap-0.5 custom-scrollbar">
+      <div ref={listRef} className="p-3 flex-1 overflow-y-auto flex flex-col gap-0.5 custom-scrollbar">
         {order.map((i) => {
           const p = entries[i];
           const u = promptUsageFromEnd(usage, entries.length - 1 - i);

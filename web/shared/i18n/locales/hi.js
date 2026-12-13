@@ -219,6 +219,8 @@ export default {
     deleteHistoryFinalMessage: "The conversation transcript can't be recovered after this. Delete it?",
     deleteHistoryFinalConfirm: "Delete for good",
     promptOutline: "Your prompts",
+    promptOldest: "Go to oldest",
+    promptNewest: "Go to newest",
     promptCount: "{count} prompts",
     syncNameFromChat: "Name from conversation",
     syncAllNames: "Sync all names with conversations",

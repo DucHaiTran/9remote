@@ -492,6 +492,9 @@ export function useAiSession({
   // The re-ask ladder ran out — the pane offers a retry instead of spinning.
   const [hydrateFailed, setHydrateFailed] = useState(false);
   const olderSeqRef = useRef(0);
+  // The window led with the last prompt ahead of a gap (host pinnedSeq): pages that land
+  // after it slot in below that prompt, not above it.
+  const pinSeqRef = useRef(null);
   const loadingOlderRef = useRef(false);
   // Echo watchdogs keyed by prompt id — an acked prompt with no user_message back
   // must surface as resendable instead of leaving the chat blank.
@@ -806,6 +809,8 @@ export function useAiSession({
   const noteTail = useCallback((seq, event, data) => {
     if (event === "conversation_reset") { tailRef.current = { events: [], bytes: 0, hasMore: false }; return; }
     if (!Number.isInteger(seq)) return;
+    // The cache holds a contiguous tail; the pinned prompt sits before a gap.
+    if (seq === pinSeqRef.current) return;
     const next = appendTail(tailRef.current, { seq, event, data }, AI_CACHE_MAX_BYTES);
     tailRef.current = {
       events: next.events,
@@ -879,6 +884,7 @@ export function useAiSession({
       appliedSeqRef.current = raw.seq;
       logEpochRef.current = raw.epoch;
       olderSeqRef.current = raw.firstSeq;
+      pinSeqRef.current = null;
       setHasOlder(Boolean(raw.hasMore));
       const tail = trimTail(raw.events, AI_CACHE_MAX_BYTES);
       tailRef.current = { events: tail.events, bytes: tail.bytes, hasMore: Boolean(raw.hasMore) || tail.hasMore };
@@ -904,6 +910,7 @@ export function useAiSession({
     // A fresh replay supersedes any patch in flight; its events arrive held above.
     gapHeldRef.current = [];
     olderSeqRef.current = 0;
+    pinSeqRef.current = null;
     const sentAt = Date.now();
     termLog("ai-hydrate", "emit ai:create", {
       gen, sessionId, engine, cwd: workspacePath,
@@ -924,6 +931,7 @@ export function useAiSession({
           // The reset's counters are already folded into the plan; only the window rides here.
           if (p.event === "conversation_reset") {
             olderSeqRef.current = p.data?.fromSeq ?? 0;
+            pinSeqRef.current = p.data?.pinnedSeq ?? null;
             setHasOlder(Boolean(p.data?.hasMore));
           }
           applyEventRef.current(sessionId, p.event, p.data);
@@ -995,10 +1003,13 @@ export function useAiSession({
           fleet.applyStatusChange(connForSession(sessionId).head ?? fleet.currentKey, { sessionId, state: "sleep" });
         }
         // The host replays only the tail of a long log; the rest is fetched on scroll-up.
-        olderSeqRef.current = events[0]?.seq ?? 0;
+        // A pinned window is [last prompt, …gap…, newest events]: paging resumes at the gap.
+        const pinned = res.session.pinnedSeq != null && events[0]?.seq === res.session.pinnedSeq;
+        pinSeqRef.current = pinned ? res.session.pinnedSeq : null;
+        olderSeqRef.current = pinned ? (res.session.fromSeq ?? events[1]?.seq ?? 0) : (events[0]?.seq ?? 0);
         setHasOlder(Boolean(res.session.hasMore) && events.length > 0);
         // The ack's window is the tail the cache should hold from here on.
-        setTailFromAck(events, res.session.hasMore);
+        setTailFromAck(pinned ? events.slice(1) : events, res.session.hasMore);
         // An empty host log means the host has nothing for this session yet (fresh
         // one, or a legacy session created before the daemon owned state). Leave
         // whatever the client already has instead of blanking it.
@@ -1438,6 +1449,7 @@ export function useAiSession({
         // scroll-up fetch seqs the fresh log already replays — every turn rendered twice.
         // The host replays a tail only, so the reset states where that tail starts.
         olderSeqRef.current = payload.data?.fromSeq ?? 0;
+        pinSeqRef.current = payload.data?.pinnedSeq ?? null;
         setHasOlder(Boolean(payload.data?.hasMore));
         gapHeldRef.current = [];
         noteTail(null, "conversation_reset", null);
@@ -2003,7 +2015,16 @@ export function useAiSession({
         }),
         reduceChunk: (events, held) => {
           const curr = useAiStore.getState().bySession[sessionId];
-          return reduceSessionEvents(events, engine, (curr?.messages?.length || 0) + held + 1).messages;
+          const base = (curr?.messages?.length || 0) + held + 1;
+          const pin = pinSeqRef.current;
+          if (pin == null) return reduceSessionEvents(events, engine, base).messages;
+          // Steps of the pinned turn go below its prompt; anything older goes above it.
+          const before = events.filter((ev) => (ev.seq ?? 0) < pin);
+          const after = events.filter((ev) => (ev.seq ?? 0) > pin);
+          if (after.length < events.length) pinSeqRef.current = null; // reached the prompt: the gap closed
+          const above = before.length ? reduceSessionEvents(before, engine, base).messages : [];
+          const below = after.length ? reduceSessionEvents(after, engine, base + before.length + 1).messages : [];
+          return [...above, ...below.map((m) => ({ ...m, belowPin: true }))];
         }
       });
       const { messages: older, before, hasMore, answered } = result;
@@ -2015,7 +2036,10 @@ export function useAiSession({
       olderSeqRef.current = before;
       setHasOlder(hasMore);
       if (!older.length) return false;
-      useAiStore.getState().prependMessages(sessionId, older);
+      const below = older.filter((m) => m.belowPin).map(({ belowPin, ...m }) => m);
+      const above = older.filter((m) => !m.belowPin);
+      if (below.length) useAiStore.getState().insertBelowFirstPrompt(sessionId, below);
+      if (above.length) useAiStore.getState().prependMessages(sessionId, above);
       return true;
     } finally {
       loadingOlderRef.current = false;

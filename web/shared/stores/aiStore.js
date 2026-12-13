@@ -814,6 +814,24 @@ export const useAiStore = create(
         });
       },
 
+      // The opening window pinned the last prompt above a gap; its paged-in steps go right below it.
+      insertBelowFirstPrompt: (sessionId, steps) => {
+        if (!steps?.length) return;
+        set((state) => {
+          const curr = sessionOf(state, sessionId);
+          const at = curr.messages.findIndex((m) => m.role === "user");
+          const have = new Set(curr.messages.map((m) => m.id));
+          const safe = steps.map((m) => {
+            if (!have.has(m.id)) { have.add(m.id); return m; }
+            return { ...m, id: nextId(m.id.split("-")[0]) };
+          });
+          const messages = at === -1
+            ? [...safe, ...curr.messages]
+            : [...curr.messages.slice(0, at + 1), ...safe, ...curr.messages.slice(at + 1)];
+          return { bySession: { ...state.bySession, [sessionId]: { ...curr, messages } } };
+        });
+      },
+
       // Scroll-up fetch: older turns in front of the window; tasks are state, not timeline.
       prependMessages: (sessionId, older) => {
         if (!older?.length) return;

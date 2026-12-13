@@ -735,10 +735,10 @@ export class AiSession {
     this.logEpoch++;
     this.history = log;
     // Same window door as the hydrate ack — steps over events too wide for one frame.
-    const { events: replay, hasMore, fromSeq } = replayWindow(log, AI_REPLAY_BYTES);
+    const { events: replay, hasMore, fromSeq, pinnedSeq } = replayWindow(log, AI_REPLAY_BYTES);
     // Turn state rides with the reset, matching the hydrate ack so either arrival order agrees.
     this.onEvent?.(this.id, "conversation_reset", {
-      hasMore, fromSeq, epoch: this.logEpoch,
+      hasMore, fromSeq, pinnedSeq: pinnedSeq ?? null, epoch: this.logEpoch,
       lastTurnMs: this.lastTurnMs,
       taskRecords: this.taskRecords(),
       queue: this.getQueue(),

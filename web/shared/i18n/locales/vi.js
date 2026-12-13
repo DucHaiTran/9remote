@@ -238,6 +238,8 @@ export default {
     deleteHistoryFinalMessage: "Sau bước này không khôi phục được transcript của cuộc chat. Vẫn xoá?",
     deleteHistoryFinalConfirm: "Xoá vĩnh viễn",
     promptOutline: "Các câu đã hỏi",
+    promptOldest: "Về prompt cũ nhất",
+    promptNewest: "Đến prompt mới nhất",
     promptCount: "{count} câu hỏi",
     syncNameFromChat: "Lấy tên từ hội thoại",
     syncAllNames: "Đồng bộ tên mọi session với hội thoại",

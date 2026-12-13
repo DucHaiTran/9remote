@@ -13,7 +13,7 @@ import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useFleetStore } from "@/shared/stores/fleetStore";
-import { statusVisual } from "@/shared/utils/statusVisual";
+import { statusVisual, dotClassName } from "@/shared/utils/statusVisual";
 import SessionAgentIcon from "./SessionAgentIcon";
 
 // Sessions shown most recently, on any host, each with a ⋯ strip (rename / copy path /
@@ -173,7 +173,7 @@ export default function RecentSessionsList({ rows, currentId = null, onPicked, c
               onKeyDown={(e) => { if (e.key === "Enter") pick(row); }}
               className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-brand text-left cursor-pointer hover:bg-surface-2 active:bg-surface-2 ${isCurrent ? "bg-surface-2" : ""}`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 term-dot ${v.cls}`} style={{ background: v.dot }} />
+              <span className={`w-2 h-2 rounded-full flex-shrink-0 ${dotClassName(row.status?.state || "idle")}`} style={{ background: v.dot }} />
               <SessionAgentIcon sessionId={row.s.id} agent={agentBySession?.[row.s.id] ?? row.s.agent} tool={row.status?.tool} fg={row.status?.fg} />
               <span className="flex-1 min-w-0 flex flex-col">
                 <span className={`text-xs truncate ${isCurrent ? "text-text font-semibold" : "text-text"}`}>{row.s.name || t("terminal.defaultName")}</span>
