@@ -8,6 +8,7 @@ import { vibrate } from "@/shared/utils/vibration";
 import { copyText } from "@/shared/utils/clipboard";
 import { ModalShell } from "./modals/ModalShell";
 import { PROMPT_OUTLINE } from "../constants";
+import { formatDateTime } from "@/shared/utils/formatters";
 
 const UNLOADED_PREFIX = "rp:";
 const ACTION_BTN = "p-1.5 rounded-[3px] text-text-muted hover:text-text hover:bg-surface-2 transition-colors";
@@ -87,6 +88,8 @@ export const PromptOutlineModal = memo(function PromptOutlineModal({ entries, ac
           const isActive = p.id === activeId;
           const isOpen = Boolean(expanded[p.id]);
           const full = p.raw || fullText[p.id] || p.prompt;
+          // When it was sent: the message's own stamp, else the transcript's usage record.
+          const at = p.at || u?.at || null;
           return (
             <div
               key={p.id}
@@ -96,6 +99,7 @@ export const PromptOutlineModal = memo(function PromptOutlineModal({ entries, ac
             >
               <span className="shrink-0 w-6 text-right text-[10px] font-mono text-text-subtle pt-0.5">{i + 1}</span>
               <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+                {at && <span className="text-[10px] font-mono text-text-subtle tabular-nums">{formatDateTime(at)}</span>}
                 {isOpen
                   ? <span className="text-xs text-text break-words whitespace-pre-wrap select-text" onClick={(e) => e.stopPropagation()}>{full}</span>
                   : <span className="text-xs text-text break-words line-clamp-3">{p.prompt}</span>}

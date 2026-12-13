@@ -287,10 +287,10 @@ export const useAiStore = create(
       },
 
       // A replayed prompt already happened — starting a turn here would re-measure the span as ~0ms.
-      addUserMessage: (sessionId, text, attachments = null, replay = false) => {
+      addUserMessage: (sessionId, text, attachments = null, replay = false, at = null) => {
         set((state) => {
           const curr = sessionOf(state, sessionId);
-          const userMsg = { id: nextId("u"), role: "user", content: text, attachments: attachments || [] };
+          const userMsg = { id: nextId("u"), role: "user", content: text, attachments: attachments || [], at: at || (replay ? null : Date.now()) };
           const assistantPlaceholder = {
             id: nextId("a"),
             role: "assistant",

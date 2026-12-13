@@ -335,7 +335,9 @@ function buildClaudeEvents(resolved, records, live, startSeq) {
           const text = textOf(d);
           if ((text || hasImageBlock(d)) && !isInjectedTurn(text)) {
             const attachments = transcriptImageMeta(d);
-            events.push({ seq: seq++, event: "user_message", data: attachments ? { text, attachments } : { text } });
+            // When it was typed, for the prompt list.
+            const at = d.timestamp ? Date.parse(d.timestamp) || null : null;
+            events.push({ seq: seq++, event: "user_message", data: attachments ? { text, attachments, at } : { text, at } });
           }
           // A tool result is a `user` record too, and only ever the array form.
           const content = Array.isArray(d.message.content) ? d.message.content : [];

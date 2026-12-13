@@ -1247,7 +1247,7 @@ export class AiSession {
     if (this.options.mock) {
       this.isTurnRunning = true;
       this.skipOpenGates();
-      this.emitNormalized("user_message", { text: prompt, attachments: attachmentMeta(attachments) });
+      this.emitNormalized("user_message", { text: prompt, attachments: attachmentMeta(attachments), at: Date.now() });
       this.emitNormalized("delta", { text: `[Mock reply to: ${prompt}]` });
       this.emitNormalized("turn_complete", { stats: {} });
       return;
@@ -1269,7 +1269,7 @@ export class AiSession {
     // A new prompt skips every open gate — only the host can answer a request the CLI holds.
     this.skipOpenGates();
     // Names only — the base64 never rides the replay log.
-    this.emitNormalized("user_message", { text: prompt, attachments: attachmentMeta(attachments) });
+    this.emitNormalized("user_message", { text: prompt, attachments: attachmentMeta(attachments), at: Date.now() });
   }
 
   // The user renamed the terminal: the conversation follows, into the CLI's own

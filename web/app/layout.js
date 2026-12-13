@@ -3,7 +3,7 @@ import { ThemeProvider } from "@/shared/theme/ThemeProvider";
 import { STORAGE_KEY, DEFAULT_THEME } from "@/shared/theme/themeConfig";
 import { GoogleAnalytics } from "@next/third-parties/google";
 import { GA_ID } from "@/shared/constants/analytics";
-import { APP_NAME } from "@/shared/constants/appName";
+import { APP_NAME, variantIcon } from "@/shared/constants/appName";
 import RotateOverlay from "@/shared/components/ui/RotateOverlay";
 import AppUpdateGate from "@/shared/components/ui/AppUpdateGate";
 import ScriptOnce from "@/shared/components/ui/ScriptOnce";
@@ -22,11 +22,11 @@ export const metadata = {
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
-      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icon-512.png", sizes: "512x512", type: "image/png" }
+      { url: variantIcon("/icon-192.png"), sizes: "192x192", type: "image/png" },
+      { url: variantIcon("/icon-512.png"), sizes: "512x512", type: "image/png" }
     ],
     apple: [
-      { url: "/icon-192.png", sizes: "192x192", type: "image/png" }
+      { url: variantIcon("/icon-192.png"), sizes: "192x192", type: "image/png" }
     ]
   }
 };

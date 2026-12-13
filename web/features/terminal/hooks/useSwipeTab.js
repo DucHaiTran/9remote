@@ -34,6 +34,9 @@ export function useSwipeTab() {
   const bind = useCallback(({ enabled, sessionIds, activeSessionId, onSwitch }) => ({
     onTouchStart: (e) => {
       if (!enabled || e.touches.length !== 1) return (startRef.current = null);
+      // A portaled overlay (image viewer, dialog) bubbles its touches here through React,
+      // though it is not on the pane at all — its swipes are its own.
+      if (!e.currentTarget.contains(e.target)) return (startRef.current = null);
       // The gesture belongs to the code block's own pan, not to the tab strip.
       if (startsInScrollerX(e.target)) return (startRef.current = null);
       const t = e.touches[0];

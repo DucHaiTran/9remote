@@ -111,7 +111,7 @@ export function reduceSessionEvents(events = [], engine = "claude", idBase = 0) 
         processDied = false;
         // A new turn supersedes the previous refusal — same as the live path.
         activeBlocked = null;
-        messages.push({ id: `u-${++msgSeq}`, role: "user", content: data?.text || "", attachments: data?.attachments || [] });
+        messages.push({ id: `u-${++msgSeq}`, role: "user", content: data?.text || "", attachments: data?.attachments || [], at: data?.at || null });
         messages.push({
           id: `a-${++msgSeq}`,
           role: "assistant",
@@ -513,7 +513,7 @@ export function useAiSession({
     switch (event) {
       case "user_message":
         // `replay` marks a re-sent log: the prompt already happened, so it opens no turn.
-        addUserMessage(sid, data.text, data.attachments || null, Boolean(data?.replay));
+        addUserMessage(sid, data.text, data.attachments || null, Boolean(data?.replay), data?.at || null);
         if (!data?.replay) {
           removePendingByText(sid, data.text);
           useAiStore.getState().clearPromptSending(sid, data.text);

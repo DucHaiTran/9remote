@@ -14,7 +14,7 @@ export function promptEntries(messages, promptChars = PROMPT_OUTLINE.PREVIEW_PRO
   for (const m of messages) {
     if (m.role === "user") {
       const text = m.content?.trim() ? clipLine(m.content, promptChars) : (m.attachments?.length ? ATTACHMENTS_LABEL : "");
-      out.push({ id: m.id, prompt: text, reply: null, loaded: true, raw: m.content || "" });
+      out.push({ id: m.id, prompt: text, reply: null, loaded: true, raw: m.content || "", at: m.at || null });
       continue;
     }
     const last = out[out.length - 1];
@@ -50,5 +50,5 @@ export function mergeOutline(points, loaded, promptChars = PROMPT_OUTLINE.PREVIE
 }
 
 function unloadedEntry(point, i, promptChars) {
-  return { id: `rp:${point.messageId || i}`, prompt: clipLine(point.text, promptChars), reply: null, loaded: false };
+  return { id: `rp:${point.messageId || i}`, prompt: clipLine(point.text, promptChars), reply: null, loaded: false, at: point.at || null };
 }

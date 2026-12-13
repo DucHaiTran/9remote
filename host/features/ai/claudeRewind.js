@@ -57,6 +57,7 @@ export function listRewindPoints(cliSessionId) {
     points.push({
       messageId: record.uuid,
       text: textOf(record).slice(0, 200),
+      at: record.timestamp ? Date.parse(record.timestamp) || null : null,
       createdAt: record.timestamp || null
     });
   }

@@ -10,6 +10,9 @@ const SWIPE_MIN_PX = 60;
 const SWIPE_RATIO = 0.18;
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 4;
+// One slide of the carousel: the old picture leaves, the new one comes in from the other side.
+const SLIDE_MS = 180;
+const stopTouch = (e) => e.stopPropagation();
 
 /**
  * Full-screen picture viewer.
@@ -28,6 +31,11 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  // Whether the transform eases (release, slide) or follows the finger 1:1 (drag, jump).
+  const [animate, setAnimate] = useState(false);
+  // Where the next picture starts when a swipe brought it in (off-screen on that side).
+  const enterFromRef = useRef(0);
+  const slideTimerRef = useRef(null);
   const gestureRef = useRef(null);
   const frameRef = useRef(null);
   const panelRef = useRef(null);
@@ -42,16 +50,23 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
     setFailed(false);
     setConfirmingDelete(false);
     setZoom(1);
-    setPan({ x: 0, y: 0 });
-    if (current?.dataUrl) { setSrc(current.dataUrl); return; }
+    // A swiped-in picture starts beside the frame and slides to the centre.
+    const from = enterFromRef.current;
+    enterFromRef.current = 0;
+    setAnimate(false);
+    setPan({ x: from, y: 0 });
+    let raf = 0;
+    if (from) raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { setAnimate(true); setPan({ x: 0, y: 0 }); }); });
+    if (current?.dataUrl) { setSrc(current.dataUrl); return () => cancelAnimationFrame(raf); }
     if (!current?.path || !fileBus?.readMedia) return;
     let live = true;
+    const stopRaf = () => cancelAnimationFrame(raf);
     fileBus.readMedia(current.path).then((res) => {
       if (!live) return;
       if (res?.success && res.dataUrl) setSrc(res.dataUrl);
       else setFailed(true);
     }).catch(() => { if (live) setFailed(true); });
-    return () => { live = false; };
+    return () => { live = false; stopRaf(); };
   }, [current?.path, current?.dataUrl, fileBus]);
 
   const step = useCallback((delta) => {
@@ -148,6 +163,7 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
     }
     const dx = e.clientX - g.x;
     const dy = e.clientY - g.y;
+    if (animate) setAnimate(false);
     if (zoom > 1) {
       setPan(clampPan({ x: g.pan0.x + dx, y: g.pan0.y + dy }, zoom));
       g.swiped = true;
@@ -173,15 +189,30 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
     gestureRef.current = null;
     const dx = g.movedX || 0;
     const width = frameRef.current?.clientWidth || window.innerWidth;
-    if (zoom === 1 && Math.abs(dx) > SWIPE_MIN_PX && Math.abs(dx) > width * SWIPE_RATIO) {
-      step(dx < 0 ? 1 : -1);
+    const dir = dx < 0 ? 1 : -1;
+    const target = at + dir;
+    if (zoom === 1 && Math.abs(dx) > SWIPE_MIN_PX && Math.abs(dx) > width * SWIPE_RATIO && target >= 0 && target < images.length) {
+      // Carousel: finish sliding the old picture out, then bring the new one in from the
+      // far side — never show the new one at the old one's last finger position.
+      setAnimate(true);
+      setPan({ x: -dir * width, y: 0 });
+      clearTimeout(slideTimerRef.current);
+      slideTimerRef.current = setTimeout(() => {
+        enterFromRef.current = dir * width;
+        step(dir);
+      }, SLIDE_MS);
+    } else if (zoom === 1) {
+      // Not far enough (or no picture that way): spring back to the centre.
+      setAnimate(true);
+      setPan({ x: 0, y: 0 });
     }
     // Keep the offset while zoomed — resetting on release snapped the picture back to
     // centre, so a pan never stuck and a zoomed image could not be read edge to edge.
-    if (zoom === 1) setPan({ x: 0, y: 0 });
     // Only a tap that started AND stayed on the backdrop closes.
     if (!g.swiped && g.startedOnBackdrop) onClose?.();
   };
+
+  useEffect(() => () => clearTimeout(slideTimerRef.current), []);
 
   if (typeof document === "undefined" || !current) return null;
 
@@ -197,6 +228,11 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onWheel={onWheel}
+      // React bubbles a portal's touches to the pane that rendered it, whose swipe
+      // switches tabs — the viewer's swipes stop here.
+      onTouchStart={stopTouch}
+      onTouchMove={stopTouch}
+      onTouchEnd={stopTouch}
       onClick={(e) => { if (e.target === frameRef.current) onClose?.(); }}
     >
       {/* A dialog, not a takeover: the picture gets a bounded panel with its own
@@ -287,7 +323,7 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
               className="lightbox-image mx-auto block max-h-full max-w-full object-contain"
               style={{
                 transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                transition: gestureRef.current ? "none" : "transform 160ms ease-out",
+                transition: animate ? `transform ${SLIDE_MS}ms ease-out` : "none",
                 touchAction: "none"
               }}
             />

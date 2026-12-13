@@ -3,6 +3,11 @@
 const LOCAL = process.env.NODE_ENV === "development";
 export const APP_NAME = LOCAL ? "9 Remote WL" : "9 Remote W";
 export const SHELL_APP_NAME = LOCAL ? "9 Remote AL" : "9 Remote A";
+// Launcher icons carry the build letter too (public/icon-192-wl.png, …).
+const ICON_SUFFIX = LOCAL ? "-wl" : "-w";
+export function variantIcon(src) {
+  return src.replace(/\.png$/, `${ICON_SUFFIX}.png`);
+}
 const NAME_PREFIX = "9 Remote ";
 
 // The build letter alone ("WL"), for tight spots like a header badge.
