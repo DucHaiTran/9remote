@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { dataTransferToItems } from "@/features/fileExplorer/lib/dataTransfer";
 import { vibrate } from "@/shared/utils/vibration";
+import { saveBlob } from "@/shared/lib/saveBlob";
 
 // Upload (drop / paste) and download plumbing for the mobile explorer: progress
 // state, the overwrite prompt, and drag-over highlighting.
@@ -72,14 +73,9 @@ export function useFileTransfer({ fileBus, currentPath, isBrowsing, onDone, onEr
     setDownloadState({ name: file.name, ratio: 0 });
     fileBus.downloadFile(file.path, {
       onSave: (blob, meta) => {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = meta?.fileName || file.name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(a.href);
-        if (isCurrent()) setDownloadState(null);
+        saveBlob(blob, meta?.fileName || file.name)
+          .catch((e) => onError?.(e.message || "Download failed"))
+          .finally(() => { if (isCurrent()) setDownloadState(null); });
       },
       onProgress: (ratio) => { if (isCurrent()) setDownloadState((p) => p ? { ...p, ratio } : p); },
       onError: (e) => { onError?.(e.message || "Download failed"); if (isCurrent()) setDownloadState(null); }

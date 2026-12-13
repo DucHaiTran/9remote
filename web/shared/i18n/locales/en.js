@@ -629,6 +629,7 @@ export default {
     sortBy: "Sort by",
     columns: "Columns",
     columnGit: "Git status",
+    wrapNames: "Full names (wrap lines)",
     columnFolderSizes: "Measure folder sizes",
     sortName: "Name",
     sortModified: "Date modified",

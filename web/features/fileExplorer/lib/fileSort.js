@@ -26,7 +26,8 @@ export const useFileSortStore = create((set) => ({
 // Which right-hand columns file lists show, remembered per browser.
 const COLUMNS_KEY = "9remote:fileColumns";
 export const FILE_COLUMN_KEYS = ["size", "modified", "created", "permissions", "git"];
-const DEFAULT_COLUMNS = { size: true, modified: true, created: false, permissions: false, git: true, folderSizes: false };
+// wrapNames*: show a long name whole over several lines — on by default in the phone list, off in the desktop tree.
+const DEFAULT_COLUMNS = { size: true, modified: true, created: false, permissions: false, git: true, folderSizes: false, wrapNamesMobile: true, wrapNamesDesktop: false };
 
 function readColumns() {
   try {

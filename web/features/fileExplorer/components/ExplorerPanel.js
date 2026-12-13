@@ -14,7 +14,8 @@ import { useFileTreeState } from "@/features/fileExplorer/hooks/useFileTreeState
 import { useFileOperations } from "@/features/fileExplorer/hooks/useFileOperations";
 import ExplorerRow, { TruncatedNote, indentFor } from "./ExplorerRow";
 import { dataTransferToItems } from "@/features/fileExplorer/lib/dataTransfer";
-import { ConflictModal } from "./FileExplorerModals";
+import { ConflictModal, TransferBanner } from "./FileExplorerModals";
+import { saveBlob } from "@/shared/lib/saveBlob";
 import { isMac } from "@/features/terminal/constants/shortcuts";
 import { addToGitignore } from "../lib/gitignore.js";
 import { copyText } from "@/shared/utils/clipboard";
@@ -55,6 +56,24 @@ export default function ExplorerPanel({
   const { t } = useI18n();
   const [contextMenu, setContextMenu] = useState(null);
   const [propsFile, setPropsFile] = useState(null);
+  // One download at a time on this panel: { name, ratio } while it runs, { name, error } after a failure.
+  const [download, setDownload] = useState(null);
+  const downloadItem = useCallback((file) => {
+    if (!fileBus?.downloadFile) return;
+    // A token, not a ref: a newer download owns the banner, an older one only clears its own.
+    const token = {};
+    const ifMine = (next) => setDownload((d) => (d?.token === token ? next(d) : d));
+    const fail = (e) => {
+      ifMine(() => ({ token, name: file.name, error: e?.message || "Download failed" }));
+      setTimeout(() => ifMine(() => null), 4000);
+    };
+    setDownload({ token, name: file.name, ratio: 0 });
+    fileBus.downloadFile(file.path, {
+      onSave: (blob, meta) => saveBlob(blob, meta?.fileName || file.name).then(() => ifMine(() => null), fail),
+      onProgress: (ratio) => ifMine((d) => (d.error ? d : { ...d, ratio })),
+      onError: fail
+    });
+  }, [fileBus]);
   const sortKey = useFileSortStore((s) => s.key);
   const sortDir = useFileSortStore((s) => s.dir);
   const fileSort = useMemo(() => ({ key: sortKey, dir: sortDir }), [sortKey, sortDir]);
@@ -598,6 +617,8 @@ export default function ExplorerPanel({
       items.push({ label: "Duplicate", icon: "Copy", action: () => duplicateItem(file) });
       items.push({ label: "Copy Path", icon: "Copy", action: () => copyToClipboard(file.path) });
       items.push({ label: "Copy Relative Path", icon: "Copy", action: () => copyToClipboard(getRelative(file.path)) });
+      // A folder arrives as a .zip the host packs on the fly.
+      items.push({ label: t("common.download"), icon: "Download", action: () => downloadItem(file) });
       items.push({ label: t("files.properties"), icon: "Info", action: () => setPropsFile(file) });
       items.push({ label: t("git.addToGitignore", { defaultValue: "Add to .gitignore" }), icon: "EyeOff", action: () => handleAddToGitignore(file) });
     }
@@ -689,6 +710,9 @@ export default function ExplorerPanel({
         )}
       </div>
 
+      {download && (download.error
+        ? <div className="px-3 py-1.5 text-[11px] text-red-400 border-t border-border-subtle truncate">{download.name}: {download.error}</div>
+        : <TransferBanner label={`${t("menu.downloading")}: ${download.name}`} ratio={download.ratio} />)}
       {contextMenu && (
         <div
           ref={contextMenuRef}

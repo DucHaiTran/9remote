@@ -166,8 +166,8 @@ export class TransferManager {
         this._streamZip(downloadId, filePath);
       } else {
         if (!stat.isFile()) return cb?.({ success: false, error: "Not a file" });
-        if (stat.size > FILE_TRANSFER.maxUploadSize) {
-          return cb?.({ success: false, error: `File too large (max ${FILE_TRANSFER.maxUploadSize} bytes)` });
+        if (stat.size > FILE_TRANSFER.maxFileDownloadSize) {
+          return cb?.({ success: false, error: `File too large (max ${FILE_TRANSFER.maxFileDownloadSize} bytes)` });
         }
         cb?.({ success: true, downloadId, size: stat.size, fileName: path.basename(filePath), mtime: stat.mtimeMs });
         this._streamDownload(downloadId, filePath, stat.size);

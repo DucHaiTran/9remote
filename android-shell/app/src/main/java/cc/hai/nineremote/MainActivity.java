@@ -6,10 +6,16 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.widget.Toast;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -172,10 +178,91 @@ public class MainActivity extends Activity {
         }
     }
 
+    // A download being written into Downloads, chunk by chunk from the page.
+    private static final class PendingSave {
+        final java.io.OutputStream out;
+        final Uri uri;
+        final String name;
+        PendingSave(java.io.OutputStream out, Uri uri, String name) { this.out = out; this.uri = uri; this.name = name; }
+    }
+
+    private final java.util.Map<String, PendingSave> saves = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicInteger saveSeq = new java.util.concurrent.atomic.AtomicInteger();
+
     private class Bridge {
         @JavascriptInterface
         public void exitApp() {
             runOnUiThread(MainActivity.this::finish);
+        }
+
+        // WebView drops <a download> on a blob, so the page streams the file here instead.
+        @JavascriptInterface
+        public String saveBegin(String name, String mime) {
+            String safe = name == null ? "download" : name.replaceAll("[\\\\/:*?\"<>|]", "_");
+            if (safe.isEmpty()) safe = "download";
+            String type = mime == null || mime.isEmpty() ? "application/octet-stream" : mime;
+            try {
+                java.io.OutputStream out;
+                Uri uri = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, safe);
+                    values.put(MediaStore.Downloads.MIME_TYPE, type);
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+                    uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) return null;
+                    out = getContentResolver().openOutputStream(uri);
+                } else {
+                    java.io.File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    out = new java.io.FileOutputStream(new java.io.File(dir, safe));
+                }
+                if (out == null) return null;
+                String id = String.valueOf(saveSeq.incrementAndGet());
+                saves.put(id, new PendingSave(out, uri, safe));
+                return id;
+            } catch (Exception e) {
+                return null;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean saveChunk(String id, String base64) {
+            PendingSave s = saves.get(id);
+            if (s == null) return false;
+            try {
+                s.out.write(Base64.decode(base64, Base64.DEFAULT));
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean saveEnd(String id) {
+            PendingSave s = saves.remove(id);
+            if (s == null) return false;
+            try {
+                s.out.close();
+                if (s.uri != null) {
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.Downloads.IS_PENDING, 0);
+                    getContentResolver().update(s.uri, done, null, null);
+                }
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, getString(R.string.saved_to_downloads, s.name), Toast.LENGTH_SHORT).show());
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void saveAbort(String id) {
+            PendingSave s = saves.remove(id);
+            if (s == null) return;
+            try { s.out.close(); } catch (Exception ignored) { }
+            if (s.uri != null) {
+                try { getContentResolver().delete(s.uri, null, null); } catch (Exception ignored) { }
+            }
         }
     }
 }

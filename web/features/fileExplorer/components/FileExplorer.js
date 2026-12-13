@@ -8,7 +8,6 @@ import { X, Search, GitBranch, Plus, ChevronLeft, Pencil, Copy, Trash2, File, Fo
 import FilePropertiesDialog from "./FilePropertiesDialog";
 import FileSortButton from "./FileSortButton";
 import { vibrate } from "@/shared/utils/vibration";
-import { DESKTOP_BREAKPOINT } from "@/features/terminal/constants/terminalConfig";
 import { useI18n } from "@/shared/i18n";
 import { buildWorkspaceGitStatus, sameStatusMap } from "@/features/fileExplorer/lib/gitStatusMap";
 import { useFileTransfer } from "@/features/fileExplorer/hooks/useFileTransfer";
@@ -53,7 +52,6 @@ export default function FileExplorer({
   const [searchLoading, setSearchLoading] = useState(false);
   const searchTimerRef = useRef(null);
 
-  const [isDesktop] = useState(() => (typeof window !== "undefined" ? window.innerWidth >= DESKTOP_BREAKPOINT : false));
 
   // Check git and load status for workspace mode
   const checkGit = useCallback(async (dirPath) => {
@@ -303,7 +301,7 @@ export default function FileExplorer({
           </button>
         )}
 
-        {!isBrowsing && <FileSortButton size={20} className={`${headerBtn} text-brand-500`} />}
+        {!isBrowsing && <FileSortButton size={20} className={`${headerBtn} text-brand-500`} wrapKey="wrapNamesMobile" />}
 
         {/* Workspace mode: Search button */}
         {!isBrowsing && (
@@ -347,7 +345,7 @@ export default function FileExplorer({
       )}
 
       {downloadState && (
-        <TransferBanner label={`${t("files.downloading")}: ${downloadState.name}`} ratio={downloadState.ratio} />
+        <TransferBanner label={`${t("menu.downloading")}: ${downloadState.name}`} ratio={downloadState.ratio} />
       )}
 
       {/* Search results or File tree */}
@@ -481,15 +479,13 @@ export default function FileExplorer({
               <Copy size={16} />
               {t("files.copyPath")}
             </button>
-            {isDesktop && (
-              <button
-                onClick={() => { vibrate(); closeContextMenu(); handleDownload(contextMenu.file); }}
-                className="w-full px-4 py-3 text-left text-text hover:bg-surface-2 flex items-center gap-3 transition-colors"
-              >
-                <Download size={16} />
-                {t("files.download")}
-              </button>
-            )}
+            <button
+              onClick={() => { vibrate(); closeContextMenu(); handleDownload(contextMenu.file); }}
+              className="w-full px-4 py-3 text-left text-text hover:bg-surface-2 flex items-center gap-3 transition-colors"
+            >
+              <Download size={16} />
+              {t("common.download")}
+            </button>
             <button
               onClick={() => { vibrate(); handleAddToGitignore(contextMenu.file); }}
               className="w-full px-4 py-3 text-left text-text hover:bg-surface-2 flex items-center gap-3 transition-colors"

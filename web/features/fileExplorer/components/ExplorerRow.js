@@ -49,6 +49,7 @@ function ExplorerRow({
 }) {
   const m = metricsFor(compact);
   const showGit = useFileColumnsStore((s) => s.columns.git);
+  const wrapNames = useFileColumnsStore((s) => s.columns.wrapNamesDesktop);
   return (
     <div>
       <div
@@ -109,7 +110,7 @@ function ExplorerRow({
             className={`flex-1 bg-surface-3 text-text ${m.text} px-1 py-0.5 rounded outline-none border border-brand-500`}
           />
         ) : (
-          <span className={`flex-1 truncate text-text ${nameColor(gitStatus)}`} title={file.name}>{file.name}</span>
+          <span className={`flex-1 min-w-0 ${wrapNames ? "break-words [overflow-wrap:anywhere]" : "truncate"} text-text ${nameColor(gitStatus)}`} title={file.name}>{file.name}</span>
         )}
 
         {!isRenaming && <FileColumns file={file} />}

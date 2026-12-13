@@ -390,6 +390,7 @@ export default {
     sortBy: "Sắp xếp theo",
     columns: "Cột hiển thị",
     columnGit: "Trạng thái git",
+    wrapNames: "Tên đầy đủ (xuống dòng)",
     columnFolderSizes: "Tính kích thước thư mục",
     sortName: "Tên",
     sortModified: "Ngày sửa đổi",

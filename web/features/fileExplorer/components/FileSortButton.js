@@ -8,11 +8,12 @@ import { useFileSortStore, FILE_SORT_KEYS, useFileColumnsStore, FILE_COLUMN_KEYS
 import { Check } from "@/shared/components/ui/Icon";
 
 const LABEL_KEYS = { name: "files.sortName", modified: "files.sortModified", size: "files.sortSize" };
-const COLUMN_LABEL_KEYS = { size: "files.sortSize", modified: "files.sortModified", created: "files.propCreated", permissions: "files.propPermissions", git: "files.columnGit", folderSizes: "files.columnFolderSizes" };
+const COLUMN_LABEL_KEYS = { size: "files.sortSize", modified: "files.sortModified", created: "files.propCreated", permissions: "files.propPermissions", git: "files.columnGit", folderSizes: "files.columnFolderSizes", wrapNamesMobile: "files.wrapNames", wrapNamesDesktop: "files.wrapNames" };
 
 // Sort picker for file lists (name / date modified / size, each both ways) and the
 // switches for which columns the lists show.
-export default function FileSortButton({ size = 14, className = "" }) {
+// wrapKey: which layout's name-wrapping switch this list owns (phone list vs desktop tree).
+export default function FileSortButton({ size = 14, className = "", wrapKey = "wrapNamesDesktop" }) {
   const { t } = useI18n();
   const sortKey = useFileSortStore((s) => s.key);
   const dir = useFileSortStore((s) => s.dir);
@@ -49,7 +50,7 @@ export default function FileSortButton({ size = 14, className = "" }) {
               </button>
             ))}
             <div className="mt-1 border-t border-border-subtle px-3 pt-2 pb-1 text-[10px] uppercase tracking-wider text-text-muted">{t("files.columns")}</div>
-            {[...FILE_COLUMN_KEYS, "folderSizes"].map((k) => (
+            {[...FILE_COLUMN_KEYS, "folderSizes", wrapKey].map((k) => (
               <button
                 key={k}
                 type="button"
