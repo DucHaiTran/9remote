@@ -81,7 +81,7 @@ export default function FileTree({
         return (
           <div
             key={file.path}
-            className={`w-full px-4 py-1.5 flex items-center gap-2.5 hover:bg-surface-2 transition ${
+            className={`w-full px-4 py-1.5 flex items-center gap-2.5 hover:bg-surface-2 transition ${columns.wrapNamesMobile ? "border-b border-border-subtle" : ""} ${
               selectedPath === file.path ? "bg-surface-2" : ""
             }`}
           >

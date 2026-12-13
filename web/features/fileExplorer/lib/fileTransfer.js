@@ -141,59 +141,125 @@ function streamFile(bus, protocolRef, uploadId, file, onProgress) {
 /**
  * Download a file/folder from host → client, assembling into a Blob.
  * Folder downloads arrive as a streamed .zip (size unknown up front).
- * @param {object} ctx - { bus, protocolRef, filePath, onSave(blob, meta), onProgress(ratio), onError(err) }
- * onSave receives a Blob + { size, fileName }; caller triggers the browser save.
+ * A lost link (RTC rebuilt, socket swapped) drops frames silently, so a stalled or
+ * short download re-asks the host: a file resumes from the contiguous watermark,
+ * a zip starts over. getBus is re-read on every attempt to pick up a new socket.
+ * @param {object} ctx - { getBus, filePath, onSave(blob, meta), onProgress(ratio), onError(err) }
+ * Returns { cancel }.
  */
-export function downloadFile({ bus, protocolRef: _protocolRef, filePath, onSave, onProgress, onError }) {
+export function downloadFile({ getBus, filePath, onSave, onProgress, onError }) {
+  let bus = null;
   let downloadId = null;
   let size = null;       // null = folder zip (size unknown until stream ends)
   let fileName = null;
   let tracker = null;
-  let parts = null;
+  let parts = new Map();
+  let zipBytes = 0;
+  let attempt = 0;       // bumps per request: late acks/frames of an older one are ignored
+  let fruitless = 0;     // retries in a row with no new bytes
+  let lastMark = 0;
+  let stallTimer = null;
+  let finished = false;
 
+  const progressMark = () => (tracker ? tracker.watermark : zipBytes);
+  const armStall = () => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => retry("stalled"), FILE_TRANSFER.downloadStallMs);
+  };
   const onFrame = (buffer) => {
     let frame;
     try { frame = decodeFileFrame(buffer); } catch { return; }
-    if (frame.uploadId !== downloadId) return;
+    if (downloadId == null || frame.uploadId !== downloadId) return;
+    armStall();
     parts.set(frame.offset, frame.payload);
     if (tracker) {
       tracker.mark(frame.offset, frame.payload.byteLength);
       if (onProgress && size) onProgress(tracker.watermark / size);
+    } else {
+      zipBytes += frame.payload.byteLength;
     }
   };
   const finalize = () => {
-    cleanup();
+    finished = true;
+    detach();
     const ordered = [...parts.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+    parts = null;
     onSave?.(new Blob(ordered), { size, fileName });
+  };
+  const fail = (err) => {
+    if (finished) return;
+    finished = true;
+    detach();
+    parts = null;
+    onError?.(err);
   };
   const onDoneEv = ({ downloadId: uid }) => {
     if (uid !== downloadId) return;
-    // size-known: wait until all chunks in; folder zip: stream ended → ready.
-    if (tracker && !tracker.isComplete()) return;
+    // size-known: frames lost in a link swap leave a hole → resume; zip: stream ended → ready.
+    if (tracker && !tracker.isComplete()) { retry("short"); return; }
     finalize();
   };
   const onErrEv = ({ downloadId: uid, error }) => {
     if (uid !== downloadId) return;
-    cleanup();
-    onError?.(new Error(error));
+    fail(new Error(error));
   };
-  function cleanup() {
+  function detach() {
+    clearTimeout(stallTimer);
+    if (!bus) return;
     bus.off("file-bin", onFrame);
     bus.off("download:done", onDoneEv);
     bus.off("download:error", onErrEv);
   }
-
-  emitAck(bus, "download:start", { filePath }).then((res) => {
-    if (!res.success) { onError?.(new Error(res.error)); return; }
-    downloadId = res.downloadId;
-    size = res.size;              // null for folder zip
-    fileName = res.fileName;
-    tracker = size != null ? new AckTracker(size) : null;
-    parts = new Map();
+  function attach(next) {
+    detach();
+    bus = next;
     bus.on("file-bin", onFrame);
     bus.on("download:done", onDoneEv);
     bus.on("download:error", onErrEv);
-  }).catch((e) => onError?.(e));
+  }
+
+  function request() {
+    const next = getBus();
+    if (!next) { armStall(); return; }
+    const mine = ++attempt;
+    const from = tracker ? tracker.watermark : 0;
+    if (!tracker) { parts = new Map(); zipBytes = 0; }
+    attach(next);
+    downloadId = null;
+    armStall();
+    emitAck(next, "download:start", { filePath, from }).then((res) => {
+      if (finished || mine !== attempt) {
+        // An answer to a superseded ask: stop the stream it started.
+        if (res.success) next.emit("download:cancel", { downloadId: res.downloadId });
+        return;
+      }
+      if (!res.success) { fail(new Error(res.error)); return; }
+      downloadId = res.downloadId;
+      size = res.size;
+      fileName = res.fileName;
+      if (size != null && !tracker) tracker = new AckTracker(size);
+      if (tracker && tracker.isComplete()) finalize();
+    }).catch(fail);
+  }
+
+  function retry() {
+    if (finished) return;
+    const mark = progressMark();
+    fruitless = mark > lastMark ? 0 : fruitless + 1;
+    lastMark = mark;
+    if (fruitless > FILE_TRANSFER.downloadMaxRetries) { fail(new Error("Download stalled")); return; }
+    if (downloadId != null && bus) bus.emit("download:cancel", { downloadId });
+    request();
+  }
+
+  request();
+  return {
+    cancel: () => {
+      if (finished) return;
+      if (downloadId != null && bus) bus.emit("download:cancel", { downloadId });
+      fail(new Error("Cancelled"));
+    }
+  };
 }
 
 /**

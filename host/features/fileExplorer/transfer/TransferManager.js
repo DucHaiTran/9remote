@@ -151,7 +151,8 @@ export class TransferManager {
 
   // ── Download (agent → client) ────────────────────────────────────────────
 
-  startDownload({ filePath }, cb) {
+  // from: resume offset for a plain file (client re-asks after a lost link); ignored for folders.
+  startDownload({ filePath, from }, cb) {
     try {
       if (isSensitivePath(filePath)) return cb?.({ success: false, error: "Access denied" });
       if (!fs.existsSync(filePath)) return cb?.({ success: false, error: "Not found" });
@@ -169,8 +170,9 @@ export class TransferManager {
         if (stat.size > FILE_TRANSFER.maxFileDownloadSize) {
           return cb?.({ success: false, error: `File too large (max ${FILE_TRANSFER.maxFileDownloadSize} bytes)` });
         }
-        cb?.({ success: true, downloadId, size: stat.size, fileName: path.basename(filePath), mtime: stat.mtimeMs });
-        this._streamDownload(downloadId, filePath, stat.size);
+        const start = Number.isInteger(from) && from > 0 && from <= stat.size ? from : 0;
+        cb?.({ success: true, downloadId, size: stat.size, fileName: path.basename(filePath), mtime: stat.mtimeMs, from: start });
+        this._streamDownload(downloadId, filePath, stat.size, start);
       }
     } catch (e) {
       cb?.({ success: false, error: e.message });
@@ -299,11 +301,11 @@ export class TransferManager {
     sendNext();
   }
 
-  _streamDownload(downloadId, filePath, size) {
+  _streamDownload(downloadId, filePath, size, start = 0) {
     const pm = this._pm;
-    const stream = fs.createReadStream(filePath, { highWaterMark: FILE_TRANSFER.chunkSize });
+    const stream = fs.createReadStream(filePath, { highWaterMark: FILE_TRANSFER.chunkSize, start });
     this._downloads.set(downloadId, { stream });
-    let offset = 0;
+    let offset = start;
     let cancelled = false;
 
     const sendOne = (chunk) => {

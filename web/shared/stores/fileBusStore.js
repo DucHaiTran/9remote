@@ -331,17 +331,11 @@ export function makeFileBus(getBus, getProtocol = () => null, getLiveBus = getBu
   },
 
   downloadFile: (filePath, callbacks) => {
-    const bus = getBus();
-    if (!bus) {
+    if (!getBus()) {
       callbacks?.onError?.(new Error("Not connected"));
-      return Promise.resolve();
+      return { cancel: () => {} };
     }
-    return transferDownload({
-      bus,
-      protocolRef: getProtocol(),
-      filePath,
-      ...callbacks
-    });
+    return transferDownload({ getBus, filePath, ...callbacks });
   },
 
   streamMedia: (filePath, callbacks) => {

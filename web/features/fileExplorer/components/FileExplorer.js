@@ -99,9 +99,9 @@ export default function FileExplorer({
   }, [fileBus, isBrowsing]);
 
   const {
-    transfer, dragOver, conflict, downloadState,
+    transfer, dragOver, conflict,
     startUpload, handleDrop, handleDragOver, handleDragLeave, handleDownload, resolveConflict
-  } = useFileTransfer({ fileBus, currentPath, isBrowsing, onDone: loadFiles, onError: setError });
+  } = useFileTransfer({ fileBus, currentPath, isBrowsing, onDone: loadFiles });
 
   // Search files with debounce
   const handleSearch = useCallback((query) => {
@@ -342,10 +342,6 @@ export default function FileExplorer({
           label={`${t("files.copying")} ${transfer.done + 1}/${transfer.total}: ${transfer.current}`}
           ratio={transfer.ratio}
         />
-      )}
-
-      {downloadState && (
-        <TransferBanner label={`${t("menu.downloading")}: ${downloadState.name}`} ratio={downloadState.ratio} />
       )}
 
       {/* Search results or File tree */}

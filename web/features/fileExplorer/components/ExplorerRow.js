@@ -59,7 +59,7 @@ function ExplorerRow({
         onDragOver={(e) => onDragOver(e, file)}
         onDragLeave={() => onDragLeave(file)}
         onDrop={(e) => onDrop(e, file)}
-        className={`group relative flex items-center gap-1 rounded-[3px] mx-0.5 pr-2 cursor-pointer select-none ${m.text} ${m.padY} ${isCut ? "opacity-50" : ""} ${
+        className={`group relative flex items-center gap-1 rounded-[3px] mx-0.5 pr-2 cursor-pointer select-none ${m.text} ${m.padY} ${wrapNames ? "border-b border-border-subtle" : ""} ${isCut ? "opacity-50" : ""} ${
           isDragOver ? "bg-brand-500/30 ring-1 ring-brand-500" :
           // Selection has to outrank hover: sharing bg-surface-2 with it made a
           // ten-row selection look like the mouse simply passing through.

@@ -3,16 +3,15 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { dataTransferToItems } from "@/features/fileExplorer/lib/dataTransfer";
 import { vibrate } from "@/shared/utils/vibration";
-import { saveBlob } from "@/shared/lib/saveBlob";
+import { startDownload } from "@/features/fileExplorer/lib/downloads";
 
 // Upload (drop / paste) and download plumbing for the mobile explorer: progress
 // state, the overwrite prompt, and drag-over highlighting.
 // Extracted verbatim from FileExplorer.
-export function useFileTransfer({ fileBus, currentPath, isBrowsing, onDone, onError }) {
+export function useFileTransfer({ fileBus, currentPath, isBrowsing, onDone }) {
   const [transfer, setTransfer] = useState(null);      // { total, done, current, ratio }
   const [dragOver, setDragOver] = useState(false);
   const [conflict, setConflict] = useState(null);      // { name, resolve }
-  const [downloadState, setDownloadState] = useState(null); // { name, ratio }
 
   // Kick off an upload batch into the current directory.
   // Batches can overlap (a second drop while the first is still uploading), and
@@ -61,26 +60,8 @@ export function useFileTransfer({ fileBus, currentPath, isBrowsing, onDone, onEr
     return () => window.removeEventListener("paste", onPaste);
   }, [isBrowsing, startUpload]);
 
-  // Trigger a browser save for a file or folder (folder arrives as .zip).
-  // Same single-slot problem as uploads: a second download started while one is
-  // running would share the progress bar, and whichever finished first would
-  // clear it for both.
-  const downloadSeqRef = useRef(0);
-  const handleDownload = useCallback((file) => {
-    if (!fileBus.downloadFile) return;
-    const seq = ++downloadSeqRef.current;
-    const isCurrent = () => seq === downloadSeqRef.current;
-    setDownloadState({ name: file.name, ratio: 0 });
-    fileBus.downloadFile(file.path, {
-      onSave: (blob, meta) => {
-        saveBlob(blob, meta?.fileName || file.name)
-          .catch((e) => onError?.(e.message || "Download failed"))
-          .finally(() => { if (isCurrent()) setDownloadState(null); });
-      },
-      onProgress: (ratio) => { if (isCurrent()) setDownloadState((p) => p ? { ...p, ratio } : p); },
-      onError: (e) => { onError?.(e.message || "Download failed"); if (isCurrent()) setDownloadState(null); }
-    });
-  }, [fileBus, onError]);
+  // App-wide download (folder arrives as .zip): survives leaving this view.
+  const handleDownload = useCallback((file) => startDownload(fileBus, file), [fileBus]);
 
   // Mirrors the original inline handler: resolve THEN clear, never inside an
   // updater (StrictMode would double-invoke it and answer the prompt twice).
@@ -90,7 +71,7 @@ export function useFileTransfer({ fileBus, currentPath, isBrowsing, onDone, onEr
   }, [conflict]);
 
   return {
-    transfer, dragOver, conflict, downloadState,
+    transfer, dragOver, conflict,
     startUpload, handleDrop, handleDragOver, handleDragLeave, handleDownload, resolveConflict
   };
 }

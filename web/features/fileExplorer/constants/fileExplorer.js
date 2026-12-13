@@ -37,6 +37,7 @@ export function normalizePathsResponse(res) {
 }
 
 export const MAX_FILE_SIZE = 1024 * 1024;
+export const DOWNLOAD_ERROR_SHOW_MS = 5000; // failed download stays in the tray this long
 // ponytail: media preview over base64 bus is slow for very large files;
 // upgrade to HTTP range streaming when users routinely open >5MB media.
 export const MAX_MEDIA_SIZE = 5 * 1024 * 1024;
