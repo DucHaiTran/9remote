@@ -17,6 +17,7 @@ import { AI_REPLAY_BYTES, AI_SINCE_MAX_BYTES, AI_ENGINES, AI_MODEL_CACHE_TTL_MS,
 import { rewindSupport, unsupportedReason, resolveRewindTarget } from "./rewind.js";
 import { listRewindPoints, rewindable, previewRewind, applyRewind } from "./opencodeRewind.js";
 import * as claudeRewind from "./claudeRewind.js";
+import { transcriptCodeMode } from "./claudeSessionFile.js";
 import * as codexRewind from "./codexRewind.js";
 import { conversationUsage, compareModes } from "./claudeUsage.js";
 
@@ -251,6 +252,14 @@ function defaultEffortFor(engine) {
 }
 
 // Sent on every create, live sessions too — the replay log carries no modelOptions.
+// The CLI announces its mode only once a prompt wakes it, so a chat reopened from history
+// showed Code Mode off until then. A conversation on disk keeps the mode it was born in.
+function sessionCodeMode(session) {
+  const onDisk = session.cliSessionId ? transcriptCodeMode(session.cliSessionId) : null;
+  if (onDisk !== null) return onDisk;
+  return Boolean(session.adapter?.activeCodeMode || session.options?.codeMode === true);
+}
+
 async function emitConnectMetadata(session, engine) {
   const skills = listSkills(engine, session.cwd);
   const mcpServers = listMcpServers(engine, session.cwd);
@@ -267,7 +276,8 @@ async function emitConnectMetadata(session, engine) {
     modelOptions,
     model: session.model || defaultModelFor(engine),
     // The session's pick wins; else the CLI's config is what the composer must show.
-    effort: session.effort || defaultEffortFor(engine)
+    effort: session.effort || defaultEffortFor(engine),
+    ...(engine === AI_ENGINES.CLAUDE ? { codeMode: sessionCodeMode(session) } : {})
   }, !session.hasRecordedInit());
   return { skills, mcpServers, modelOptions };
 }

@@ -5,6 +5,7 @@ import { AI_ENGINES, AI_TURN_IDLE_TIMEOUT_MS, AI_ASYNC_IDLE_TIMEOUT_MS, AI_DOCTO
 import { getExtendedEnv } from "./adapters/env.js";
 import { recoverBundleFromTranscript } from "./transcript.js";
 import { readNewAttachments } from "./claudeTranscript.js";
+import { createReplayOverlapFilter } from "./claudeReplayOverlap.js";
 import { readThreadGoal } from "./goal.js";
 import { getEngineDef, isManagedEngine, doctorSpecOf } from "./adapters/index.js";
 import { DaemonProc } from "./proc/daemonProc.js";
@@ -353,6 +354,8 @@ export class AiSession {
       const rebuilt = this._rebuildFromStore(bindId);
       restoredState = rebuilt.state;
       if (rebuilt.events) this.history = mergeCarried(cliEventsOf(this.history), rebuilt.events);
+      // Only then does the log already hold what an adopt replays (see _replay).
+      this.rebuiltFromStore = Boolean(rebuilt.events);
     }
     // Restored async rows have no live watchdog left; settle them or they spin forever.
     this._settleRestoredAsync();
@@ -643,8 +646,12 @@ export class AiSession {
     // How many lines the daemon's ring dropped while no agent watched; the gap is filled below.
     this.lastMissed = fetch.missed || 0;
     if (fetch.missed > 0) this._fillGap(fetch.missed);
+    // Lines the transcript rebuild already holds would draw the same answer twice.
+    const overlap = this.engine === AI_ENGINES.CLAUDE && this.adopted && this.rebuiltFromStore && fetch.lines?.length
+      ? createReplayOverlapFilter(this.cliSessionId, this.adapter)
+      : null;
     // commit() decodes on the way in, so callers need not know live string vs fetched b64 record.
-    fetch.commit?.((line) => this.adapter.feed(line));
+    fetch.commit?.((line) => { if (!overlap?.(line)) this.adapter.feed(line); });
     // The watermark is honest only after release() fed the held lines; the epoch marks which process numbered them.
     this.consumedLines = this.proc?.lineNo || 0;
     this.consumedEpoch = this.proc?.epoch ?? null;

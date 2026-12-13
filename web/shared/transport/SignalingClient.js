@@ -28,7 +28,7 @@ const ICE_BATCH_MAX = 64;
 
 function sigData(msg) {
   // Mirror of the agent client: answers carry pub/sig (host-key signature)
-  if (msg.type === "offer") return { sdp: msg.sdp };
+  if (msg.type === "offer") return { sdp: msg.sdp, why: msg.why };
   if (msg.type === "answer") return { sdp: msg.sdp, pub: msg.pub, xpub: msg.xpub, sig: msg.sig };
   if (msg.type === "ice") return { candidate: msg.candidate, mid: msg.mid };
   return msg; // error → {message}

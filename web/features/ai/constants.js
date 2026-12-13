@@ -85,7 +85,9 @@ export const RESOLVE_ACK_TIMEOUT_MS = 5000;
 // A prompt that neither acked nor errored within this window fell into a dead
 // carrier — surface it as a resendable error instead of silent loss (#48). A false
 // "lost" is cheap now: a late ack withdraws the bar and the host dedupes a resend.
-export const PROMPT_ACK_TIMEOUT_MS = 5000;
+// Longer than the transport's own ack timeout (5s), which re-sends over WS first —
+// a dead RTC downlink then costs a short "Sending…", not a false error.
+export const PROMPT_ACK_TIMEOUT_MS = 12000;
 
 // An ack only proves the host accepted the prompt; the turn is alive when its
 // user_message arrives (the host emits it before the ack). No echo past this

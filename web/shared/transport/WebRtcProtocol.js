@@ -369,7 +369,7 @@ export class WebRtcProtocol extends BaseProtocol {
       await pc.setLocalDescription(offer);
       debugLog("transport", "[rtc] offer sent");
       termLog("switch", "rtc offer sent");
-      this._sendSignaling({ type: "offer", sdp: offer.sdp, useTurn: this._useTurn });
+      this._sendSignaling({ type: "offer", sdp: offer.sdp, useTurn: this._useTurn, why: this.why || null });
     } catch (err) {
       console.error("[rtc] createOffer error:", err.message);
       this._closePeer(`create-offer:${err.message}`);
@@ -461,6 +461,8 @@ export class WebRtcProtocol extends BaseProtocol {
 
   _closePeer(reason) {
     termLog("switch", `rtc→closed reason=${reason}`);
+    // The first cause wins: a later manual teardown must not hide why the peer died.
+    if (!this.closeReason) this.closeReason = reason;
     this._cleanupPeer();
     this._setState(ADAPTER_STATE.closed);
   }

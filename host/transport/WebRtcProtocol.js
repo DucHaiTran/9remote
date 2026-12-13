@@ -233,6 +233,9 @@ export class WebRtcProtocol extends BaseProtocol {
 
   async _handleSignal(msg, rtcCfg) {
     if (msg.type === "offer") {
+      // The client says why it rebuilt its peer — the only trace of a reconnect storm's cause.
+      const why = typeof msg.why === "string" ? msg.why.replace(/[^\x20-\x7e]/g, "").slice(0, 160) : "";
+      if (why) logger.info(`[rtc] offer from=${String(msg.from || "?").slice(-12)} why=${why}`);
       if (this._turnPromise) {
         try { await this._turnPromise; } catch {}
       }
@@ -260,7 +263,7 @@ export class WebRtcProtocol extends BaseProtocol {
   }
 
   _createPeer(rtcCfg) {
-    if (this._pc) logger.warn(`peer recreate while live (state=${this._state}) — reconnect race`);
+    if (this._pc) logger.warn(`peer recreate while live (state=${this._state}, peer=${String(this._ctx?.auth?.peerId || this._ctx?.auth?.socketId || "?").slice(-12)}) — reconnect race`);
     try { this._pc?.close(); } catch {}
     this._pc = null;
     this._dcControl = null;

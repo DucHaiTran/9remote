@@ -146,7 +146,10 @@ export class ProtocolManager {
     const Adapter = getProtocol(id);
     if (!Adapter) return;
     const inst = new Adapter();
-    inst.on("stateChange", (state) => this._onAdapterStateChange(id, state));
+    inst.on("stateChange", (state) => {
+      if (id === "rtc" && state === ADAPTER_STATE.closed) this._rtcPrevClose = inst.closeReason || "closed";
+      this._onAdapterStateChange(id, state);
+    });
     inst.on("message", ({ event, data, source }) => this._dispatch(event, data, source));
     inst.on("binary", (msg) => this._onBinary(msg));
     if (id === "rtc") {
@@ -200,6 +203,8 @@ export class ProtocolManager {
       if (this._adapters.has(id)) continue;
       debugLog("transport", `[pm] start adapter ${id}`);
       this._instantiate(id);
+      // Rides the offer so the host log says why this peer was rebuilt.
+      if (id === "rtc") this._adapters.get(id).why = `${this._rtcWhy || "first"} prev=${this._rtcPrevClose || "none"}`;
       this._adapters.get(id)?.connect(this._buildCtx(id));
     }
   }
@@ -223,6 +228,8 @@ export class ProtocolManager {
 
   _restartRtc(reason = "?") {
     termLog("switch", `restartRtc CALLED by=${reason} attempts=${this._rtcRestartAttempts}`);
+    this._rtcWhy = this._rtcReqWhy ? `${reason}<-${this._rtcReqWhy}` : reason;
+    this._rtcReqWhy = null;
     const rtc = this._adapters.get("rtc");
     const action = restartRtcAction({
       testDisabled: !!this._rtcTestDisabled,
@@ -245,6 +252,7 @@ export class ProtocolManager {
   // Bypass open/connecting guard when resume probe confirms DC is dead.
   _forceRestartRtc(reason = "?") {
     termLog("switch", `forceRestartRtc CALLED by=${reason}`);
+    this._rtcWhy = `force:${reason}`;
     const rtc = this._adapters.get("rtc");
     if (rtc) {
       try { rtc.disconnect(`force:${reason}`); } catch {}
@@ -464,6 +472,7 @@ export class ProtocolManager {
 
   _scheduleRtcRestart(reason = "?") {
     termLog("switch", `rtcRestart REQ by=${reason} attempts=${this._rtcRestartAttempts} probe=${this._probeAttempts} givenUp=${this._rtcGivenUp} pending=${!!this._rtcRestartTimer}`);
+    if (!this._rtcRestartTimer) this._rtcReqWhy = reason;
     // Deduplicate concurrent triggers while a restart rung is already armed.
     if (this._rtcRestartTimer) {
       const inMs = Math.max(this._rtcRestartDueAt - Date.now(), 0);
