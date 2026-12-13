@@ -26,7 +26,7 @@ export const useFileSortStore = create((set) => ({
 // Which right-hand columns file lists show, remembered per browser.
 const COLUMNS_KEY = "9remote:fileColumns";
 export const FILE_COLUMN_KEYS = ["size", "modified", "created", "permissions", "git"];
-const DEFAULT_COLUMNS = { size: true, modified: true, created: false, permissions: false, git: true };
+const DEFAULT_COLUMNS = { size: true, modified: true, created: false, permissions: false, git: true, folderSizes: false };
 
 function readColumns() {
   try {
@@ -47,7 +47,8 @@ export const useFileColumnsStore = create((set) => ({
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-export function sortFiles(files, { key, dir }) {
+// `sizeOf` lets folder sizes (measured separately) take part in a size sort.
+export function sortFiles(files, { key, dir }, sizeOf = null) {
   if (!Array.isArray(files)) return files;
   const sign = dir === "desc" ? -1 : 1;
   const byName = (a, b) => collator.compare(a.name, b.name);
@@ -55,7 +56,12 @@ export function sortFiles(files, { key, dir }) {
     const af = a.type === "folder", bf = b.type === "folder";
     if (af !== bf) return af ? -1 : 1;
     if (key === "modified") return sign * (((a.modified || 0) - (b.modified || 0)) || byName(a, b));
-    if (key === "size") return af ? byName(a, b) : sign * (((a.size || 0) - (b.size || 0)) || byName(a, b));
+    if (key === "size") {
+      const as = af ? sizeOf?.(a) : a.size, bs = bf ? sizeOf?.(b) : b.size;
+      // Folders without a known size stay by name, after the measured ones.
+      if (af && (as == null || bs == null)) return as == null && bs == null ? byName(a, b) : as == null ? 1 : -1;
+      return sign * (((as || 0) - (bs || 0)) || byName(a, b));
+    }
     return sign * byName(a, b);
   });
 }

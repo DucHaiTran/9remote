@@ -7,6 +7,7 @@ import { copyText } from "@/shared/utils/clipboard";
 import { formatDateTime } from "@/shared/utils/formatters";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
+import { rememberFolderSize } from "../lib/folderSizes";
 
 // Everything the host's stat knows about one file or folder, read when the dialog opens.
 export default function FilePropertiesDialog({ file, fileBus, onClose }) {
@@ -19,7 +20,10 @@ export default function FilePropertiesDialog({ file, fileBus, onClose }) {
     let live = true;
     fileBus.getFileProperties(file.path).then((res) => {
       if (!live) return;
-      if (res?.success) setInfo(res);
+      if (res?.success) {
+        setInfo(res);
+        if (res.type === "folder" && res.size != null) rememberFolderSize(res.path, res.size, res.sizePartial);
+      }
       else setError(res?.error || "Failed");
     });
     return () => { live = false; };

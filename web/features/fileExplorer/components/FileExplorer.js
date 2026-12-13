@@ -438,6 +438,7 @@ export default function FileExplorer({
                 onMoreClick={handleMoreClick}
                 gitStatusMap={gitStatusMap}
                 workspacePath={workspace}
+                fileBus={fileBus}
               />
             )}
           </div>

@@ -7,6 +7,7 @@ import { useI18n } from "@/shared/i18n";
 import FileColumns from "./FileColumns";
 import { useMemo } from "react";
 import { useFileSortStore, sortFiles, useFileColumnsStore } from "../lib/fileSort";
+import { useFolderSizes, useFolderSizeStore } from "../lib/folderSizes";
 
 const FILE_ICON_SIZE = 18;
 
@@ -34,13 +35,19 @@ export default function FileTree({
   onMoreClick,
   selectedPath,
   gitStatusMap = {},
-  workspacePath
+  workspacePath,
+  fileBus = null
 }) {
   const { t } = useI18n();
   const sortKey = useFileSortStore((s) => s.key);
   const sortDir = useFileSortStore((s) => s.dir);
   const columns = useFileColumnsStore((s) => s.columns);
-  const sorted = useMemo(() => sortFiles(files, { key: sortKey, dir: sortDir }), [files, sortKey, sortDir]);
+  const folderSizes = useFolderSizeStore((s) => s.sizes);
+  useFolderSizes(files, fileBus, columns.folderSizes);
+  const sorted = useMemo(
+    () => sortFiles(files, { key: sortKey, dir: sortDir }, (f) => folderSizes[f.path]?.size),
+    [files, sortKey, sortDir, folderSizes]
+  );
   if (loading) {
     return (
       <div className="flex-1 flex items-center justify-center">

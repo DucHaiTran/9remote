@@ -20,7 +20,8 @@ import { addToGitignore } from "../lib/gitignore.js";
 import { copyText } from "@/shared/utils/clipboard";
 import FilePropertiesDialog from "./FilePropertiesDialog";
 import FileSortButton from "./FileSortButton";
-import { useFileSortStore, sortFiles } from "../lib/fileSort";
+import { useFileSortStore, sortFiles, useFileColumnsStore } from "../lib/fileSort";
+import { useFolderSizes, useFolderSizeStore } from "../lib/folderSizes";
 
 const LONG_PRESS_MS = 500;
 const DRAG_MIME = "application/x-file-paths";
@@ -57,6 +58,9 @@ export default function ExplorerPanel({
   const sortKey = useFileSortStore((s) => s.key);
   const sortDir = useFileSortStore((s) => s.dir);
   const fileSort = useMemo(() => ({ key: sortKey, dir: sortDir }), [sortKey, sortDir]);
+  const folderSizes = useFolderSizeStore((s) => s.sizes);
+  const folderSizeOf = useCallback((f) => folderSizes[f.path]?.size, [folderSizes]);
+  const measureFolders = useFileColumnsStore((s) => s.columns.folderSizes);
   const contextMenuRef = useRef(null);
   const contextMenuPos = useClampedMenu(contextMenuRef, contextMenu?.x ?? 0, contextMenu?.y ?? 0);
   const [renameTarget, setRenameTarget] = useState(null);
@@ -472,7 +476,7 @@ export default function ExplorerPanel({
       >
         {isFolder && isExpanded && (
           <div>
-            {sortFiles(tree.get(file.path) || [], fileSort).map((child) => renderRow(child, depth + 1))}
+            {sortFiles(tree.get(file.path) || [], fileSort, folderSizeOf).map((child) => renderRow(child, depth + 1))}
             {truncatedDirs.has(file.path) && <TruncatedNote depth={depth + 1} compact={compact} />}
           </div>
         )}
@@ -480,7 +484,10 @@ export default function ExplorerPanel({
     );
   };
 
-  const rootFiles = useMemo(() => sortFiles(tree.get(workspace) || [], fileSort), [tree, workspace, fileSort]);
+  const rootFiles = useMemo(() => sortFiles(tree.get(workspace) || [], fileSort, folderSizeOf), [tree, workspace, fileSort, folderSizeOf]);
+  // Every folder of every loaded directory (the tree only loads what was opened).
+  const loadedEntries = useMemo(() => [...tree.values()].flat(), [tree]);
+  useFolderSizes(loadedEntries, fileBus, measureFolders);
 
   // Auto-expand folders containing git changes when filter is enabled.
   useEffect(() => {

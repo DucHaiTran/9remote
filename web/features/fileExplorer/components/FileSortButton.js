@@ -8,7 +8,7 @@ import { useFileSortStore, FILE_SORT_KEYS, useFileColumnsStore, FILE_COLUMN_KEYS
 import { Check } from "@/shared/components/ui/Icon";
 
 const LABEL_KEYS = { name: "files.sortName", modified: "files.sortModified", size: "files.sortSize" };
-const COLUMN_LABEL_KEYS = { size: "files.sortSize", modified: "files.sortModified", created: "files.propCreated", permissions: "files.propPermissions", git: "files.columnGit" };
+const COLUMN_LABEL_KEYS = { size: "files.sortSize", modified: "files.sortModified", created: "files.propCreated", permissions: "files.propPermissions", git: "files.columnGit", folderSizes: "files.columnFolderSizes" };
 
 // Sort picker for file lists (name / date modified / size, each both ways) and the
 // switches for which columns the lists show.
@@ -49,7 +49,7 @@ export default function FileSortButton({ size = 14, className = "" }) {
               </button>
             ))}
             <div className="mt-1 border-t border-border-subtle px-3 pt-2 pb-1 text-[10px] uppercase tracking-wider text-text-muted">{t("files.columns")}</div>
-            {FILE_COLUMN_KEYS.map((k) => (
+            {[...FILE_COLUMN_KEYS, "folderSizes"].map((k) => (
               <button
                 key={k}
                 type="button"

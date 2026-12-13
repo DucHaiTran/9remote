@@ -151,6 +151,12 @@ export function makeFileBus(getBus, getProtocol = () => null, getLiveBus = getBu
     return () => bus.off("fileChange", handler);
   },
 
+  getFolderSize: (dirPath) => new Promise((resolve) => {
+    const bus = getBus();
+    if (!bus) return resolve({ success: false, error: "Not connected" });
+    bus.emit("getFolderSize", { dirPath }, resolve);
+  }),
+
   getFileProperties: (filePath) => new Promise((resolve) => {
     const bus = getBus();
     if (!bus) return resolve({ success: false, error: "Not connected" });

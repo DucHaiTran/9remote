@@ -8,7 +8,51 @@ import sharp from "sharp";
 import { IGNORED_DIRS, BINARY_EXTENSIONS, MAX_FILE_SIZE, MAX_MEDIA_SIZE, MAX_IMAGE_RAW_SIZE, MAX_IMAGE_SCALED_SIZE, IMAGE_SCALE_MAX_DIM, MAX_SEARCH_RESULTS, MAX_MATCHES_PER_FILE, MATCH_CONTEXT_CHARS, SEARCH_TIME_BUDGET_MS, SEARCH_YIELD_EVERY, DEFAULT_TREE_DEPTH, MAX_DIR_ENTRIES, MIME_BY_EXT, HEIC_DECODERS, HEIC_DECODE_TIMEOUT_MS, isHeicFile, MAX_WATCHERS, WATCH_BURST_WINDOW_MS, WATCH_BURST_LIMIT, WATCH_BURST_COOLDOWN_MS } from "../constants.js";
 import { CONTROL_RTC_MAX_BYTES } from "../../../lib/transportConstants.js";
 import { isSensitivePath } from "../pathGuard.js";
-import { FOLDER_SIZE_TIME_BUDGET_MS, FOLDER_SIZE_MAX_ENTRIES } from "../constants.js";
+import { FOLDER_SIZE_TIME_BUDGET_MS, FOLDER_SIZE_MAX_ENTRIES, FOLDER_SIZE_CACHE_TTL_MS, FOLDER_SIZE_CACHE_MAX } from "../constants.js";
+
+// path → { size, partial, files, folders, dirMtime, at }. Filled by Properties and by the
+// list's folder-size column; dropped when stale, when the folder's own mtime moves, or
+// when this host writes anywhere under it.
+const folderSizeCache = new Map();
+
+function cachedFolderSize(dir, dirMtime) {
+  const hit = folderSizeCache.get(dir);
+  if (!hit) return null;
+  if (Date.now() - hit.at > FOLDER_SIZE_CACHE_TTL_MS || (dirMtime != null && hit.dirMtime !== dirMtime)) {
+    folderSizeCache.delete(dir);
+    return null;
+  }
+  return hit;
+}
+
+async function folderSizeOf(dir) {
+  let dirMtime = null;
+  try { dirMtime = (await fs.promises.stat(dir)).mtimeMs; } catch {}
+  const hit = cachedFolderSize(dir, dirMtime);
+  if (hit) return hit;
+  const m = await measureFolder(dir);
+  const entry = { size: m.size, partial: m.partial, files: m.files, folders: m.folders, dirMtime, at: Date.now() };
+  if (folderSizeCache.size >= FOLDER_SIZE_CACHE_MAX) folderSizeCache.delete(folderSizeCache.keys().next().value);
+  folderSizeCache.set(dir, entry);
+  return entry;
+}
+
+// Sizes already known for a listed folder ride along, so a reopened list shows them at once.
+function folderSizeFields(fullPath, stat) {
+  if (!stat.isDirectory()) return {};
+  const hit = cachedFolderSize(fullPath, stat.mtimeMs);
+  return hit ? { folderSize: hit.size, folderSizePartial: hit.partial } : {};
+}
+
+// A change at `p` changes the size of every cached folder that holds it.
+export function invalidateFolderSizes(...paths) {
+  for (const p of paths) {
+    if (typeof p !== "string" || !p) continue;
+    for (const key of folderSizeCache.keys()) {
+      if (p === key || p.startsWith(key.endsWith(path.sep) ? key : key + path.sep)) folderSizeCache.delete(key);
+    }
+  }
+}
 
 // Total bytes under a folder, symlinks not followed. Stops at the time/entry budget and says so.
 async function measureFolder(root) {
@@ -43,7 +87,8 @@ function getFileType(stat, filename) {
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes}B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+  if (bytes < 1024 ** 3) return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+  return `${(bytes / 1024 ** 3).toFixed(2)}GB`;
 }
 
 const _cmdCache = new Map();
@@ -302,7 +347,7 @@ export function setupFileHandlers(socket) {
         try {
           const fullPath = path.join(resolvedPath, entry.name);
           const stat = fs.statSync(fullPath);
-          files.push({ name: entry.name, path: fullPath, type: getFileType(stat, entry.name), size: stat.isFile() ? stat.size : null, sizeFormatted: stat.isFile() ? formatSize(stat.size) : null, modified: stat.mtime.getTime(), created: stat.birthtimeMs || null, mode: (stat.mode & 0o777).toString(8) });
+          files.push({ name: entry.name, path: fullPath, type: getFileType(stat, entry.name), size: stat.isFile() ? stat.size : null, sizeFormatted: stat.isFile() ? formatSize(stat.size) : null, modified: stat.mtime.getTime(), created: stat.birthtimeMs || null, mode: (stat.mode & 0o777).toString(8), ...folderSizeFields(fullPath, stat) });
         } catch {}
       }
 
@@ -417,6 +462,7 @@ export function setupFileHandlers(socket) {
   });
 
   socket.on("writeFile", ({ filePath, content }, callback) => {
+    invalidateFolderSizes(filePath);
     try {
       if (isSensitivePath(filePath)) return callback({ success: false, error: "Access denied" });
       fs.writeFileSync(filePath, content, "utf-8");
@@ -427,6 +473,7 @@ export function setupFileHandlers(socket) {
   });
 
   socket.on("createItem", ({ itemPath, type }, callback) => {
+    invalidateFolderSizes(itemPath);
     try {
       if (isSensitivePath(itemPath)) return callback({ success: false, error: "Access denied" });
       if (fs.existsSync(itemPath)) return callback({ success: false, error: "Item already exists" });
@@ -438,6 +485,7 @@ export function setupFileHandlers(socket) {
   });
 
   socket.on("deleteItem", ({ itemPath }, callback) => {
+    invalidateFolderSizes(itemPath);
     try {
       if (isSensitivePath(itemPath)) return callback({ success: false, error: "Access denied" });
       if (!fs.existsSync(itemPath)) return callback({ success: false, error: "Item not found" });
@@ -450,6 +498,7 @@ export function setupFileHandlers(socket) {
   });
 
   socket.on("copyItem", ({ srcPath, destPath }, callback) => {
+    invalidateFolderSizes(destPath);
     try {
       if (isSensitivePath(srcPath) || isSensitivePath(destPath)) return callback({ success: false, error: "Access denied" });
       if (!fs.existsSync(srcPath)) return callback({ success: false, error: "Item not found" });
@@ -464,6 +513,7 @@ export function setupFileHandlers(socket) {
   });
 
   socket.on("renameItem", ({ oldPath, newPath }, callback) => {
+    invalidateFolderSizes(oldPath, newPath);
     try {
       if (isSensitivePath(oldPath) || isSensitivePath(newPath)) return callback({ success: false, error: "Access denied" });
       if (!fs.existsSync(oldPath)) return callback({ success: false, error: "Item not found" });
@@ -681,7 +731,7 @@ export function setupFileHandlers(socket) {
       let folder = null;
       if (isDir) {
         try { itemCount = fs.readdirSync(filePath).length; } catch {}
-        folder = await measureFolder(filePath);
+        folder = await folderSizeOf(filePath);
       }
       callback({
         success: true,
@@ -704,6 +754,19 @@ export function setupFileHandlers(socket) {
         uid: st.uid,
         gid: st.gid
       });
+    } catch (error) {
+      callback({ success: false, error: error.message });
+    }
+  });
+
+  // List column: one folder's total size, from the cache when it is still good.
+  socket.on("getFolderSize", async ({ dirPath } = {}, callback) => {
+    if (typeof callback !== "function") return;
+    if (typeof dirPath !== "string" || !dirPath) return callback({ success: false, error: "Bad path" });
+    if (isSensitivePath(dirPath)) return callback({ success: false, error: "Access denied" });
+    try {
+      const r = await folderSizeOf(dirPath);
+      callback({ success: true, size: r.size, partial: r.partial, files: r.files, folders: r.folders });
     } catch (error) {
       callback({ success: false, error: error.message });
     }

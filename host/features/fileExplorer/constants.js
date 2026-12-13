@@ -230,3 +230,6 @@ export const SENSITIVE_ABS_PATHS = [
 // Properties dialog: how long a folder size walk may run, and how many entries it may visit.
 export const FOLDER_SIZE_TIME_BUDGET_MS = 5_000;
 export const FOLDER_SIZE_MAX_ENTRIES = 200_000;
+// Folder sizes are remembered this long (or until the host itself changes something inside).
+export const FOLDER_SIZE_CACHE_TTL_MS = 10 * 60_000;
+export const FOLDER_SIZE_CACHE_MAX = 5_000;
