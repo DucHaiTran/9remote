@@ -47,6 +47,8 @@ import { handleRemoteEnabledGet, handleRemoteEnabledPost } from "./api/remote.js
 import { handleDesktopUnlockGet, handleDesktopUnlockInstall, handleDesktopUnlockType, handleDesktopUnlockUninstall } from "./api/desktopUnlock.js";
 import { handleSessionsList, handleSessionDelete } from "./api/sessions.js";
 import { handleSystemStats } from "./api/system.js";
+import { handleDownloadLink } from "./features/fileExplorer/transfer/downloadLinks.js";
+import { DOWNLOAD_LINK_PREFIX } from "./features/fileExplorer/constants.js";
 import * as sleepInhibitor from "./lib/sleepInhibitor.js";
 import { loadSettings, loadKey } from "./cli/utils/state.js";
 import { REMOTE_CONFIG } from "./features/remote/REMOTE_CONFIG.js";
@@ -229,6 +231,8 @@ async function handleVerifyKey(req, res) {
 
 const ROUTES = [
   // Public routes (accessible via tunnel)
+  // Token-authed file download (token minted over an admitted socket — see downloadLinks.js)
+  { path: `${DOWNLOAD_LINK_PREFIX}*`, method: "GET", public: true, handler: handleDownloadLink },
   { path: "/api/health",           method: "GET",  public: true, handler: (req, res) => jsonOk(res, { status: "ok", timestamp: Date.now() }) },
   { path: "/api/version",          method: "GET",  public: true, handler: (req, res) => {
     const version = typeof __CLI_VERSION__ !== "undefined"

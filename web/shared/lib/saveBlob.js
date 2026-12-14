@@ -26,6 +26,24 @@ async function saveViaShell(shell, blob, name) {
   if (!shell.saveEnd(id)) throw new Error("Could not finish the file in Downloads");
 }
 
+/**
+ * Hand a host download URL to this device's own downloader: Android DownloadManager in
+ * the app, the browser's download manager elsewhere. False when the app shell predates
+ * the bridge (its WebView can't download a link) — the caller falls back to saveBlob.
+ */
+export function saveUrl(url, name, mime) {
+  const shell = inNativeShell() ? window[SHELL_BRIDGE] : null;
+  if (shell) return shell.downloadUrl ? !!shell.downloadUrl(url, name, mime || "") : false;
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  return true;
+}
+
 /** Save a downloaded blob on this device: the browser's download, or the app's Downloads folder. */
 export async function saveBlob(blob, name) {
   const shell = inNativeShell() ? window[SHELL_BRIDGE] : null;

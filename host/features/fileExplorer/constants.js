@@ -1,6 +1,11 @@
 // File Explorer constants
 
 export const MAX_FILE_SIZE = 1024 * 1024; // 1MB text read limit
+// HTTP download links: the token is the only credential, so keep it long and short-lived.
+export const DOWNLOAD_LINK_PREFIX = "/api/dl/";
+export const DOWNLOAD_LINK_TTL_MS = 24 * 60 * 60 * 1000; // long enough to resume a big download
+export const DOWNLOAD_LINK_TOKEN_BYTES = 32;
+export const DOWNLOAD_LINK_MAX = 200; // live links kept; oldest dropped beyond this
 // ponytail: media preview over base64 socket is slow for very large files;
 // upgrade to HTTP range streaming when users routinely open >5MB media.
 export const MAX_MEDIA_SIZE = 5 * 1024 * 1024; // 5MB previewable media limit (video/audio/pdf)

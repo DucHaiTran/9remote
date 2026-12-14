@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentValues;
@@ -193,6 +194,32 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void exitApp() {
             runOnUiThread(MainActivity.this::finish);
+        }
+
+        // Host download link → system DownloadManager: written straight to Downloads, notification, auto-resume.
+        @JavascriptInterface
+        public boolean downloadUrl(String url, String name, String mime) {
+            Uri uri = url == null ? null : Uri.parse(url);
+            if (uri == null || !("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))) return false;
+            String safe = name == null || name.isEmpty() ? "download" : name.replaceAll("[\\\\/:*?\"<>|]", "_");
+            try {
+                DownloadManager.Request req = new DownloadManager.Request(uri)
+                        .setTitle(safe)
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                if (mime != null && !mime.isEmpty()) req.setMimeType(mime);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safe);
+                } else {
+                    req.setDestinationInExternalFilesDir(MainActivity.this, Environment.DIRECTORY_DOWNLOADS, safe);
+                }
+                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                if (dm == null) return false;
+                dm.enqueue(req);
+            } catch (RuntimeException e) {
+                return false;
+            }
+            runOnUiThread(() -> Toast.makeText(MainActivity.this, getString(R.string.download_started, safe), Toast.LENGTH_SHORT).show());
+            return true;
         }
 
         // WebView drops <a download> on a blob, so the page streams the file here instead.

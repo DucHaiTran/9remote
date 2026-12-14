@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { saveBlob } from "@/shared/lib/saveBlob";
+import { saveBlob, saveUrl } from "@/shared/lib/saveBlob";
 import { DOWNLOAD_ERROR_SHOW_MS } from "@/features/fileExplorer/constants/fileExplorer";
 
 // App-wide downloads: the transfer lives here, not in the Files view, so leaving
@@ -14,9 +14,15 @@ export const useDownloadsStore = create((set) => ({
 
 let seq = 0;
 
-/** Download a host file (folder → .zip) and save it on this device. */
-export function startDownload(fileBus, file) {
+/**
+ * Download a host file (folder → .zip) and save it on this device. Preferred: a host
+ * HTTP link the device's own download manager fetches (straight to disk, resumable,
+ * its own progress UI). Fallback: the in-page transfer over the bus.
+ */
+export async function startDownload(fileBus, file) {
   if (!fileBus?.downloadFile) return;
+  const link = fileBus.downloadLink ? await fileBus.downloadLink(file.path) : null;
+  if (link?.success && saveUrl(link.url, link.name || file.name, link.mime)) return;
   const id = ++seq;
   const { patch, remove } = useDownloadsStore.getState();
   const fail = (e) => {

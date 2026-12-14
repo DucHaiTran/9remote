@@ -240,6 +240,7 @@ export const FILE_TRANSFER = {
   maxDownloadSize: 4000 * 1024 * 1024, // folder-zip cap (sum of file sizes); zip offset is u32
   maxFileDownloadSize: 0xFFFFFFFF, // per-file download cap = u32 frame offset ceiling (4GB)
   downloadStallMs: 15000, // no frame this long → client re-asks (resume file / restart zip)
+  linkAskMs: 5000, // wait for a download:link answer before using the in-page transfer
   downloadMaxRetries: 8, // consecutive re-asks without new bytes before giving up
   maxStreamMediaSize: 500 * 1024 * 1024 // progressive MSE streaming cap (audio/video)
 };

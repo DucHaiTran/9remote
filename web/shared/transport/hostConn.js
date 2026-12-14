@@ -62,7 +62,7 @@ class HostConn {
   get fileBus() {
     if (!this._fileBus) {
       this._fileBus = this.head
-        ? makeFileBus(() => fleetBusOf(this.head))
+        ? makeFileBus(() => fleetBusOf(this.head), () => fleetPmOf(this.head))
         : useFileBusStore.getState();
     }
     return this._fileBus;

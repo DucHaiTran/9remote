@@ -39,6 +39,11 @@ export class ProtocolManager {
     this._watchers = attachWatchers(this);
   }
 
+  // The host's HTTP origin (tunnel, or the page's own origin when the host serves it).
+  get hostOrigin() {
+    return this._auth?.tunnelUrl || null;
+  }
+
   get type() { return this._type; }
   get connected() { return this._connected; }
   get connectionMode() { return this._connectionMode; }

@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { useConnectionStore } from "@/shared/stores/connectionStore";
 import { normalizePathsResponse } from "@/features/fileExplorer/constants/fileExplorer.js";
+import { FILE_TRANSFER } from "@/shared/constants/transport";
 import { uploadFiles as transferUpload, downloadFile as transferDownload, streamMedia as transferStream } from "@/features/fileExplorer/lib/fileTransfer.js";
 
 const normResolve = (resolve) => (res) => {
@@ -329,6 +330,20 @@ export function makeFileBus(getBus, getProtocol = () => null, getLiveBus = getBu
       callbacks
     });
   },
+
+  // A native-download URL on the host (browser / Android download manager fetch it
+  // directly). Resolves {success:false} when the host is older or has no HTTP origin.
+  downloadLink: (filePath) => new Promise((resolve) => {
+    const bus = getBus();
+    const p = getProtocol();
+    const origin = (p?.current ?? p)?.hostOrigin;
+    if (!bus || !origin) return resolve({ success: false, error: "No host URL" });
+    const timer = setTimeout(() => resolve({ success: false, error: "No response" }), FILE_TRANSFER.linkAskMs);
+    bus.emit("download:link", { filePath }, (res) => {
+      clearTimeout(timer);
+      resolve(res?.success ? { ...res, url: new URL(res.path, origin).href } : (res || { success: false }));
+    });
+  }),
 
   downloadFile: (filePath, callbacks) => {
     if (!getBus()) {

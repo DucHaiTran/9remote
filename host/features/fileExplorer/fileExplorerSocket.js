@@ -3,6 +3,7 @@ import { setupFileHandlers, invalidateFolderSizes } from "./handlers/FileHandler
 import { setupGitHandlers } from "./handlers/GitHandler.js";
 import { setupGitGraphHandlers } from "./handlers/GitGraphHandler.js";
 import { TransferManager } from "./transfer/TransferManager.js";
+import { createDownloadLink } from "./transfer/downloadLinks.js";
 import { setupPreviewHandlers } from "./previewServer.js";
 
 // Per-socket file explorer handlers (called from the single connection handler).
@@ -25,6 +26,7 @@ function setupTransferHandlers(socket) {
   socket.on("download:start", (payload, cb) => tx.startDownload(payload, cb));
   socket.on("streamMedia:start", (payload, cb) => tx.startStreamMedia(payload, cb));
   socket.on("download:cancel", (payload, cb) => tx.cancelDownload(payload, cb));
+  socket.on("download:link", (payload, cb) => cb?.(createDownloadLink(payload?.filePath)));
 
   // Binary frames arrive here from BOTH transports: WS via socket.io onAny,
   // RTC via ProtocolManager._onBinary routing.
