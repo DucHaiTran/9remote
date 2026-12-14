@@ -625,6 +625,7 @@ export class AiSession {
         // The session's copy gates spawn-time options from restarting the CLI mid-answer.
         if (adapter.isTurnRunning) this.isTurnRunning = true;
         this._replay(attached);
+        this._settleAdoptedTurn(adapter);
         return attached;
       }
     }
@@ -638,6 +639,17 @@ export class AiSession {
     const fetch = await adapter.start(mode, this.cliSessionId || this.threadId);
     this._replay(fetch);
     return fetch;
+  }
+
+  // The KV restores "running" from a live process, but an idle CLI is alive too: when the
+  // turn's `result` fell in the gap no host watched, nothing would ever end the turn.
+  _settleAdoptedTurn(adapter) {
+    if (this.engine !== AI_ENGINES.CLAUDE || !this.isTurnRunning || adapter.isTurnRunning) return;
+    const last = this.history[this.history.length - 1];
+    const logged = Boolean(last && TURN_END_EVENTS.has(last.event));
+    logger.info(`[ai] adopted turn already over: session=${this.id} logged=${logged}`);
+    // Already on the log (transcript rebuild) → broadcast only, so no second usage row.
+    this.emitNormalized("turn_complete", { stats: {}, replay: logged }, !logged);
   }
 
   // Feed fetched lines in order, then let live ones through; the watermark advances only past what was parsed.

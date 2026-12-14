@@ -19,7 +19,8 @@ export const CONTROL_RTC_MAX_BYTES = 65536;
 // message — with RTC carrying the whole terminal stream, this is the only
 // detector for that. Mirrored in web/shared/constants/transport.js.
 export const RTC_HEARTBEAT_INTERVAL_MS = 3_000;
-export const RTC_HEARTBEAT_TIMEOUT_MS = 9_000;
+// 9s cut links on Tailscale relay / mobile hiccups; the liveness gate already reroutes control at 6s.
+export const RTC_HEARTBEAT_TIMEOUT_MS = 20_000;
 
 // Route control away from an RTC peer whose inbound (pongs/events) has been
 // silent this long — a zombie DC stays "open" until the heartbeat closes it,

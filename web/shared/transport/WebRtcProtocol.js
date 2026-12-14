@@ -304,7 +304,7 @@ export class WebRtcProtocol extends BaseProtocol {
         // Lazy-arm on first ping to avoid timing out older agents that don't ping.
         if (!this._hbTimer) this._startHeartbeatWatch();
         // Two pings ≤2 intervals apart prove the host runs the fast cadence;
-        // only then may the watch close at 9s instead of the legacy 25s window.
+        // only then may the watch use RTC_HEARTBEAT_TIMEOUT_MS instead of the legacy 25s window.
         const gap = this._hbLastPing ? Date.now() - this._hbLastPing : Infinity;
         if (gap <= RTC_HEARTBEAT_INTERVAL_MS * 2) this._hbFastCadence = true;
         this._hbLastPing = Date.now();

@@ -55,8 +55,9 @@ export const RETRY_MODAL_MIN_ATTEMPT = 3;
 // message. Host pings, web pongs; each side also measures the other direction.
 // Mirrored in host/lib/transportConstants.js.
 export const RTC_HEARTBEAT_INTERVAL_MS = 3_000;
-export const RTC_HEARTBEAT_TIMEOUT_MS = 9_000;
-// Hosts on the old 10s ping cadence never fit inside 9s — the fast window only
+// 9s cut links on Tailscale relay / mobile hiccups; the liveness gate already reroutes control at 6s.
+export const RTC_HEARTBEAT_TIMEOUT_MS = 20_000;
+// Hosts on the old 10s ping cadence need a wider window — the fast window only
 // applies once two pings arrived ≤2 intervals apart (see _hbFastCadence).
 export const RTC_HEARTBEAT_LEGACY_TIMEOUT_MS = 25_000;
 // Consecutive zero-drain control sends AND min wall-clock stuck time before

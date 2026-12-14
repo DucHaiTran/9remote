@@ -13,13 +13,14 @@ import { getConversation, getSessionAgent, setConversationId, getStatus, touchWo
 import { engineFromAgent } from "../terminal/conversationModes.js";
 import { SESSION_ID_RE } from "../terminal/agentCatalog.js";
 import { replayWindow, eventsSince } from "./aiEventSlice.js";
-import { AI_REPLAY_BYTES, AI_SINCE_MAX_BYTES, AI_ENGINES, AI_MODEL_CACHE_TTL_MS, AI_PROMPT_DEDUPE_MAX, AI_DOOR_REFRESH_COALESCE_MS } from "./constants.js";
+import { AI_REPLAY_BYTES, AI_SINCE_MAX_BYTES, AI_ENGINES, AI_MODEL_CACHE_TTL_MS, AI_DOOR_REFRESH_COALESCE_MS } from "./constants.js";
 import { rewindSupport, unsupportedReason, resolveRewindTarget } from "./rewind.js";
 import { listRewindPoints, rewindable, previewRewind, applyRewind } from "./opencodeRewind.js";
 import * as claudeRewind from "./claudeRewind.js";
 import { transcriptCodeMode } from "./claudeSessionFile.js";
 import * as codexRewind from "./codexRewind.js";
 import { conversationUsage, compareModes } from "./claudeUsage.js";
+import { isRepeatPrompt, releasePrompt, forgetSession } from "./promptDedupe.js";
 
 const logger = createLogger("ai");
 
@@ -137,20 +138,6 @@ async function claudeApply(session, targets, target, { files = true } = {}) {
 let broadcastAttached = false;
 // Session ids whose create is in flight — a second mount waits on it rather than killing the first CLI.
 const creating = new Map();
-// sessionId → recent client prompt ids (insertion-ordered, capped).
-const seenPrompts = new Map();
-
-// True when this id was already accepted for the session; records it otherwise.
-function isRepeatPrompt(sessionId, promptId) {
-  if (typeof promptId !== "string" || !promptId) return false;
-  let ids = seenPrompts.get(sessionId);
-  if (!ids) { ids = new Set(); seenPrompts.set(sessionId, ids); }
-  if (ids.has(promptId)) return true;
-  ids.add(promptId);
-  if (ids.size > AI_PROMPT_DEDUPE_MAX) ids.delete(ids.values().next().value);
-  return false;
-}
-
 // Running sub-agents and background tasks, as raw harness records. A task spawns and
 // dies mid-turn, when no status transition fires, so the sidebar list hears it here —
 // the client folds them with its own reader (web lib/harnessTasks).
@@ -297,7 +284,7 @@ function mirrorAiConversation(sessionId, event, data, engine) {
 function releaseFailedPrompt(sessionId, event, data) {
   if (!data?.promptId) return;
   if (event !== "prompt_refused" && event !== "error") return;
-  seenPrompts.get(sessionId)?.delete(data.promptId);
+  releasePrompt(sessionId, data.promptId);
 }
 
 // Only `thread/name/updated` signals a CLI-side rename; the transcript scan cannot see it.
@@ -457,7 +444,7 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
       cb?.({ ok: true, queued: Boolean(res?.queued) });
     } catch (err) {
       // Not run — a Resend under the same id must be allowed through.
-      if (promptId) seenPrompts.get(sessionId)?.delete(promptId);
+      releasePrompt(sessionId, promptId);
       logger.error(`[ai] prompt failed: ${err.message}`);
       cb?.({ ok: false, error: err.message });
     }
@@ -631,7 +618,7 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
   socket.on(AI_SOCKET_EVENTS.DESTROY, async ({ sessionId }, cb) => {
     try {
       // A chat this run never loaded still owns a daemon proc + snapshot — clean both.
-      seenPrompts.delete(sessionId);
+      forgetSession(sessionId);
       if (sessionId && !manager.destroySession(sessionId)) await destroyDetachedChat(sessionId);
       // The sidebar's task rows key off records that die with the session — clear them.
       broadcastSessionTasks(io, sessionId, null);
