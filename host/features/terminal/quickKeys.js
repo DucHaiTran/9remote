@@ -26,6 +26,12 @@ function sanitize(k) {
   const updatedAt = Number.isFinite(k.updatedAt) ? k.updatedAt : null;
   if (!id || !/^[A-Za-z0-9_-]+$/.test(id) || !updatedAt) return null;
   if (k.deleted === true) return { id, deleted: true, updatedAt };
+  // A keyboard setting that follows the account (e.g. the number pad's auto-Enter).
+  if (k.type === "pref") {
+    const name = str(k.name, QUICK_KEYS.KEY_ID_MAX);
+    if (!name || !/^[A-Za-z0-9]+$/.test(name) || typeof k.value !== "boolean" || !SCOPES.has(k.scope)) return null;
+    return { id, type: "pref", name, value: k.value, scope: k.scope, updatedAt };
+  }
   const label = str(k.label, QUICK_KEYS.LABEL_MAX);
   if (!label || !SCOPES.has(k.scope)) return null;
   const order = Number.isFinite(k.order) ? k.order : updatedAt;

@@ -1,11 +1,12 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import Icon, { X, Plus, Pencil, Trash2 } from "@/shared/components/ui/Icon";
+import { X, Plus, Pencil, Trash2 } from "@/shared/components/ui/Icon";
+import KeyFace from "./KeyFace";
 import { vibrate } from "@/shared/utils/vibration";
 import { useI18n } from "@/shared/i18n";
 import { useBackClose } from "@/shared/hooks/useBackClose";
-import { TERMINAL_KEY_POOL, QUICK_KEY_PICKER_GROUPS, QUICK_KEY_ICONS } from "../constants/terminalConfig";
+import { TERMINAL_KEY_POOL, QUICK_KEY_PICKER_GROUPS } from "../constants/terminalConfig";
 
 const POOL = new Map(TERMINAL_KEY_POOL.map((k) => [k.id, k]));
 const CHIP = "h-9 min-w-0 px-1 flex items-center justify-center rounded-[3px] text-[12px] font-medium bg-surface-2 text-text active:bg-surface-3";
@@ -69,7 +70,7 @@ export default function QuickKeyPicker({ slot, commands, onPickKey, onPickComman
                 const current = slot?.type === "key" && slot.keyId === id;
                 return (
                   <button key={id} onClick={pick(() => onPickKey(k))} title={k.label} className={`${CHIP} ${current ? "ring-1 ring-brand-500 text-brand-500" : ""}`}>
-                    {QUICK_KEY_ICONS[id] ? <Icon name={QUICK_KEY_ICONS[id]} size={15} /> : <span className="truncate">{k.label}</span>}
+                    <KeyFace keyDef={k} size={15} />
                   </button>
                 );
               })}

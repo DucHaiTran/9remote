@@ -52,7 +52,7 @@ const newest = (lists) => {
 // What a terminal shows: live keys whose scope matches its host and folder, oldest first.
 export function visibleQuickKeys(keys, { platform, workspacePath }) {
   return keys
-    .filter((k) => !k.deleted)
+    .filter((k) => !k.deleted && k.type !== "pref")
     .filter((k) => k.scope !== "os" || k.os === platform)
     .filter((k) => k.scope !== "workspace" || (workspacePath && k.workspacePath === workspacePath))
     .sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -134,5 +134,13 @@ export function useQuickKeys(bus, enabled) {
   // A removed key's scope stays on the tombstone so it reaches the same hosts.
   const remove = useCallback((key) => write({ id: key.id, scope: key.scope, deleted: true, updatedAt: Date.now() }), [write]);
 
-  return { keys: [...hostKeys, ...deviceKeys.map((k) => ({ ...k, scope: "device" }))], platform, save, saveMany, remove, reload, scopes: QUICK_KEY_SCOPES };
+  // Account-wide keyboard settings ride the same store as "all" keys, so every host has them.
+  const prefs = {};
+  for (const k of hostKeys) if (k.type === "pref" && !k.deleted) prefs[k.name] = k.value;
+  const setPref = useCallback((name, value) => {
+    setHostKeys((list) => [...list.filter((k) => k.id !== `pref-${name}`), { id: `pref-${name}`, type: "pref", name, value, scope: "all" }]);
+    return write({ id: `pref-${name}`, type: "pref", name, value, scope: "all", updatedAt: Date.now() });
+  }, [write]);
+
+  return { keys: [...hostKeys, ...deviceKeys.map((k) => ({ ...k, scope: "device" }))], platform, prefs, setPref, save, saveMany, remove, reload, scopes: QUICK_KEY_SCOPES };
 }

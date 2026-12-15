@@ -23,12 +23,14 @@ import {
   GRID_EDGE_RESIST,
   GRID_SETTLE_MS,
   QUICK_KEY_SLOTS,
-  QUICK_KEY_ICONS
+  NUMPAD_AUTO_ENTER_PREF
 } from "@/features/terminal/constants/terminalConfig";
 import { useQuickKeys, visibleQuickKeys, newQuickKeyId } from "@/features/terminal/lib/quickKeys";
 import { useFleetStore } from "@/shared/stores/fleetStore";
 import QuickKeyEditor from "./QuickKeyEditor";
 import QuickKeyPicker from "./QuickKeyPicker";
+import NumberPad from "./NumberPad";
+import KeyFace from "./KeyFace";
 import SessionCommandsSheet from "./SessionCommandsSheet";
 import { vibrate } from "@/shared/utils/vibration";
 import Icon, { Paperclip, Settings, MoreHorizontal, X, CornerDownLeft, Mic, MicOff, History } from "@/shared/components/ui/Icon";
@@ -223,6 +225,7 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
     ? orderOverride.map((id) => quickKeys.find((k) => k.id === id)).filter(Boolean)
     : quickKeys;
   const [picker, setPicker] = useState(null); // { slot } while choosing what a slot holds
+  const [showNumPad, setShowNumPad] = useState(false);
   const [qDrag, setQDragState] = useState(null); // { from, over } after a hold on a page-2 key
   const qDragRef = useRef(null);
   const setQDrag = useCallback((v) => { qDragRef.current = v; setQDragState(v); }, []);
@@ -502,7 +505,8 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
   const isGridSwiping = () => !!swipeRef.current?.swiping;
   // A pool key, wherever it sits (bottom bar, grid page 1, a page-2 slot).
   const pressPoolKey = (k) => {
-    if (k.type === "modifier") handleModifierToggle(k.key);
+    if (k.type === "numpad") { vibrate(); setShowNumPad(true); }
+    else if (k.type === "modifier") handleModifierToggle(k.key);
     else if (k.type === "ctrl") sendKey(k.key, { ctrl: true });
     else if (k.type === "combo") sendKey(k.key, k.mods);
     else sendKey(k.key);
@@ -526,9 +530,10 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
   };
   // A custom key or history pick: typed onto the shell's line, Enter after when asked.
   const runQuickCommand = (command, enter) => {
-    if (!bus || !sessionId || !command) return;
+    if (!bus || !sessionId || (!command && !enter)) return;
     vibrate();
     onInput?.(sessionId);
+    if (!command) { bus.emit("input", { sessionId, data: "\r" }); return; }
     bus.emit("input", { sessionId, data: command.replace(/\r?\n/g, "\r") });
     if (enter) setTimeout(() => bus.emit("input", { sessionId, data: "\r" }), INPUT_ENTER_DELAY);
   };
@@ -903,9 +908,9 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
                   return (
                     <div key={qk.id} data-qslot={i} className={`min-w-0 ${dropHere ? "ring-1 ring-brand-500 rounded-[3px]" : ""} ${qDrag?.from === i ? "opacity-50" : ""}`}>
                       <GridKey
-                        label={poolKey && QUICK_KEY_ICONS[poolKey.id]
-                          ? <Icon name={QUICK_KEY_ICONS[poolKey.id]} size={18} />
-                          : <span className={`truncate px-0.5 ${poolKey ? "" : "text-[11px]"}`}>{qk.label}</span>}
+                        label={poolKey
+                          ? <KeyFace keyDef={poolKey} size={18} className="px-0.5" />
+                          : <span className="truncate px-0.5 text-[11px]">{qk.label}</span>}
                         title={poolKey ? poolKey.label : qk.command}
                         active={poolKey?.type === "modifier" && getModifierActive(poolKey.id)}
                         isSwiping={isGridSwiping}
@@ -934,6 +939,14 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
         </div>
       )}
 
+      {showNumPad && (
+        <NumberPad
+          autoEnter={quick.prefs[NUMPAD_AUTO_ENTER_PREF] !== false}
+          onAutoEnterChange={(v) => quick.setPref(NUMPAD_AUTO_ENTER_PREF, v)}
+          onSend={(text, enter) => runQuickCommand(text, enter)}
+          onClose={() => setShowNumPad(false)}
+        />
+      )}
       {picker && (
         <QuickKeyPicker
           slot={picker.slot}

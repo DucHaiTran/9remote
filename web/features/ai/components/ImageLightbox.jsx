@@ -13,6 +13,9 @@ const ZOOM_MAX = 4;
 // One slide of the carousel: the old picture leaves, the new one comes in from the other side.
 const SLIDE_MS = 180;
 const stopTouch = (e) => e.stopPropagation();
+// A picture whose width-fitted height overshoots the panel by this much is shown at full
+// width and scrolled (a phone screenshot with the keyboard up), not shrunk to a sliver.
+const TALL_RATIO = 1.15;
 
 /**
  * Full-screen picture viewer.
@@ -40,6 +43,11 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
   const frameRef = useRef(null);
   const panelRef = useRef(null);
   const imgRef = useRef(null);
+  const scrollerRef = useRef(null);
+  // Picture and panel sizes, to tell a tall picture (scrolls) from one that fits.
+  const [natural, setNatural] = useState(null);
+  const [box, setBox] = useState(null);
+  const tall = !!(natural && box && box.w > 0 && (natural.h / natural.w) * box.w > box.h * TALL_RATIO);
 
   const current = images[at] || null;
 
@@ -47,6 +55,7 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
   // nineteen should cost a byte until it is looked at.
   useEffect(() => {
     setSrc(null);
+    setNatural(null);
     setFailed(false);
     setConfirmingDelete(false);
     setZoom(1);
@@ -142,6 +151,8 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
       // capture retargets the release to the frame, so asking then says "backdrop" for a
       // press that began on a button — which is how every press closed the viewer.
       startedOnBackdrop: e.target === frameRef.current,
+      scroll0: scrollerRef.current?.scrollTop || 0,
+      axis: null,
       pointers: new Map([[e.pointerId, { x: e.clientX, y: e.clientY }]])
     };
     // No pointer capture: the buttons must keep their own presses, and a gesture that
@@ -166,6 +177,13 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
     if (animate) setAnimate(false);
     if (zoom > 1) {
       setPan(clampPan({ x: g.pan0.x + dx, y: g.pan0.y + dy }, zoom));
+      g.swiped = true;
+      return;
+    }
+    // A tall picture scrolls up and down; sideways still flips to the next one.
+    if (!g.axis && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) g.axis = tall && Math.abs(dy) > Math.abs(dx) ? "y" : "x";
+    if (g.axis === "y") {
+      if (scrollerRef.current) scrollerRef.current.scrollTop = g.scroll0 - dy;
       g.swiped = true;
       return;
     }
@@ -214,6 +232,15 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
 
   useEffect(() => () => clearTimeout(slideTimerRef.current), []);
 
+  // The panel shrinks when the soft keyboard opens; follow it.
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [current]);
+
   if (typeof document === "undefined" || !current) return null;
 
   return createPortal(
@@ -241,7 +268,7 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
           to look at. */}
       <div
         ref={panelRef}
-        className="lightbox-panel relative z-10 flex max-h-[min(88vh,calc(var(--app-height,100vh)-2rem))] w-[min(94vw,1100px)] flex-col overflow-hidden"
+        className={`lightbox-panel relative z-10 flex ${tall ? "h-[min(88vh,calc(var(--app-height,100vh)-2rem))]" : "max-h-[min(88vh,calc(var(--app-height,100vh)-2rem))]"} w-[min(94vw,1100px)] flex-col overflow-hidden`}
       >
         <div className="flex shrink-0 items-center gap-2 px-2.5 py-2">
           <span className="min-w-0 truncate font-mono text-[11.5px] text-white/75">{current.name}</span>
@@ -289,7 +316,7 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
           </button>
         </div>
 
-        <div className="relative min-h-0 flex-1">
+        <div ref={scrollerRef} className={`relative min-h-0 flex-1 ${tall ? "overflow-y-auto overflow-x-hidden" : ""}`}>
           {images.length > 1 && (
             <>
               <button
@@ -320,7 +347,8 @@ export const ImageLightbox = memo(function ImageLightbox({ images = [], index = 
               src={src}
               alt={current.name}
               draggable={false}
-              className="lightbox-image mx-auto block max-h-full max-w-full object-contain"
+              onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+              className={`lightbox-image mx-auto block ${tall ? "w-full h-auto" : "max-h-full max-w-full object-contain"}`}
               style={{
                 transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                 transition: animate ? `transform ${SLIDE_MS}ms ease-out` : "none",

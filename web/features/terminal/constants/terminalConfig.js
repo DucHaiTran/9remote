@@ -409,6 +409,12 @@ export const TERMINAL_KEY_POOL = [
   { id: "ctrlY", label: "^Y", key: "y", type: "ctrl" },
   { id: "ctrlZ", label: "^Z", key: "z", type: "ctrl" },
   { id: "ctrlB", label: "^B", key: "b", type: "ctrl" },
+  // Delete the word before the cursor (Ctrl+W, as in bash/zsh/readline)
+  { id: "delWord", label: "⌫Word", key: "w", type: "ctrl" },
+  // Delete the word after the cursor (Alt+D in readline/zsh)
+  { id: "delWordFwd", label: "Word⌦", key: "d", type: "combo", mods: { alt: true } },
+  // Opens the number pad (0–20) for picking menu entries (byobu, fzf, selects)
+  { id: "num", label: "NUM", type: "numpad" },
   { id: "ctrlF", label: "^F", key: "f", type: "ctrl" },
   { id: "ctrlG", label: "^G", key: "g", type: "ctrl" },
   { id: "ctrlO", label: "^O", key: "o", type: "ctrl" },
@@ -422,11 +428,11 @@ export const TERMINAL_KEY_POOL = [
   { id: "ctrlRight", label: "^→", key: "ArrowRight", type: "combo", mods: { ctrl: true } },
   { id: "shiftUp", label: "⇧↑", key: "ArrowUp", type: "combo", mods: { shift: true } },
   { id: "shiftDown", label: "⇧↓", key: "ArrowDown", type: "combo", mods: { shift: true } },
-  { id: "altB", label: "M-B", key: "b", type: "combo", mods: { alt: true } },
-  { id: "altF", label: "M-F", key: "f", type: "combo", mods: { alt: true } },
-  { id: "altD", label: "M-D", key: "d", type: "combo", mods: { alt: true } },
-  { id: "altDot", label: "M-.", key: ".", type: "combo", mods: { alt: true } },
-  { id: "altBksp", label: "M-⌫", key: "Backspace", type: "combo", mods: { alt: true } },
+  { id: "altB", label: "A-B", key: "b", type: "combo", mods: { alt: true } },
+  { id: "altF", label: "A-F", key: "f", type: "combo", mods: { alt: true } },
+  { id: "altD", label: "A-D", key: "d", type: "combo", mods: { alt: true } },
+  { id: "altDot", label: "A-.", key: ".", type: "combo", mods: { alt: true } },
+  { id: "altBksp", label: "A-⌫", key: "Backspace", type: "combo", mods: { alt: true } },
   // Function keys
   { id: "f1", label: "F1", key: "F1", type: "key" },
   { id: "f2", label: "F2", key: "F2", type: "key" },
@@ -477,7 +483,7 @@ export const TERMINAL_KEY_POOL = [
 // The page-2 key picker: built-in keys grouped as shown (labels: mobileKeyboard.qk_grp_<id>).
 export const QUICK_KEY_PICKER_GROUPS = [
   { id: "modifiers", ids: ["ctrl", "opt", "shift", "meta"] },
-  { id: "core", ids: ["esc", "tab", "shiftTab", "enter", "backspace", "space", "del", "ins"] },
+  { id: "core", ids: ["esc", "tab", "shiftTab", "enter", "backspace", "delWord", "delWordFwd", "num", "space", "del", "ins"] },
   { id: "arrows", ids: ["up", "down", "left", "right", "ctrlLeft", "ctrlRight", "shiftUp", "shiftDown"] },
   { id: "nav", ids: ["home", "end", "pgup", "pgdn"] },
   { id: "ctrl", ids: ["ctrlC", "ctrlD", "ctrlZ", "ctrlL", "ctrlR", "ctrlA", "ctrlE", "ctrlU", "ctrlK", "ctrlW", "ctrlB", "ctrlF", "ctrlP", "ctrlN", "ctrlT", "ctrlX", "ctrlY", "ctrlG", "ctrlO", "ctrlS", "ctrlQ", "ctrlBackslash", "ctrlRBracket"] },
@@ -486,7 +492,15 @@ export const QUICK_KEY_PICKER_GROUPS = [
   { id: "symbols", ids: ["pipe", "tilde", "slash", "backslash", "dash", "underscore", "amp", "star", "dollar", "backtick", "squote", "dquote", "colon", "semicolon", "equals", "plus", "lt", "gt", "lparen", "rparen", "lbracket", "rbracket", "lbrace", "rbrace", "hash", "bang", "at", "percent", "caret", "question"] }
 ];
 // Pool keys drawn as icons on the grid (the font's arrow glyphs render unevenly).
-export const QUICK_KEY_ICONS = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
+// Number pad: buttons 0…NUMPAD_MAX; the auto-Enter setting's name in the synced prefs.
+export const NUMPAD_MAX = 20;
+export const NUMPAD_AUTO_ENTER_PREF = "numAutoEnter";
+// A string is an icon name; { icon, prefix } draws a short text before it (^ for Ctrl).
+export const QUICK_KEY_ICONS = {
+  up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight",
+  ctrlLeft: { icon: "ArrowLeft", prefix: "^" }, ctrlRight: { icon: "ArrowRight", prefix: "^" },
+  shiftUp: { icon: "ArrowUp", prefix: "⇧" }, shiftDown: { icon: "ArrowDown", prefix: "⇧" }
+};
 
 export const TERMINAL_DEFAULT_BASIC = [
   "esc", "up", "down", "ctrlC", "ctrl", "opt", "shift", "tab", "slash"
