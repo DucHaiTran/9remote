@@ -22,11 +22,13 @@ import {
   GRID_SNAP_RATIO,
   GRID_EDGE_RESIST,
   GRID_SETTLE_MS,
-  QUICK_KEY_SLOTS
+  QUICK_KEY_SLOTS,
+  QUICK_KEY_ICONS
 } from "@/features/terminal/constants/terminalConfig";
 import { useQuickKeys, visibleQuickKeys, newQuickKeyId } from "@/features/terminal/lib/quickKeys";
 import { useFleetStore } from "@/shared/stores/fleetStore";
 import QuickKeyEditor from "./QuickKeyEditor";
+import QuickKeyPicker from "./QuickKeyPicker";
 import SessionCommandsSheet from "./SessionCommandsSheet";
 import { vibrate } from "@/shared/utils/vibration";
 import Icon, { Paperclip, Settings, MoreHorizontal, X, CornerDownLeft, Mic, MicOff, History } from "@/shared/components/ui/Icon";
@@ -51,6 +53,8 @@ import { isMac } from "@/features/terminal/constants/shortcuts";
 
 // A PTY write answers in well under a second; past this it fell into a dead carrier.
 const INPUT_ACK_TIMEOUT_MS = 4000;
+
+const POOL_BY_ID = new Map(TERMINAL_KEY_POOL.map((k) => [k.id, k]));
 
 // The phone grid's last page, kept outside React so a remount comes back to it.
 let lastGridPage = 0;
@@ -213,6 +217,15 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
   // Custom keys load when page 2 is first shown (and on every return to it).
   const quick = useQuickKeys(bus, !isDesktop && !hasPhysicalKeyboard);
   const quickKeys = visibleQuickKeys(quick.keys, { platform: quick.platform, workspacePath }).slice(0, QUICK_KEY_SLOTS);
+  // A reorder shows at once; the saved order replaces it when the hosts answer.
+  const [orderOverride, setOrderOverride] = useState(null);
+  const slotKeys = orderOverride
+    ? orderOverride.map((id) => quickKeys.find((k) => k.id === id)).filter(Boolean)
+    : quickKeys;
+  const [picker, setPicker] = useState(null); // { slot } while choosing what a slot holds
+  const [qDrag, setQDragState] = useState(null); // { from, over } after a hold on a page-2 key
+  const qDragRef = useRef(null);
+  const setQDrag = useCallback((v) => { qDragRef.current = v; setQDragState(v); }, []);
   const [metaPressed, setMetaPressed] = useState(false);
   const [altPressed, setAltPressed] = useState(false);
   const [shiftPressed, setShiftPressed] = useState(false);
@@ -477,11 +490,7 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
       <button
         key={kc.id + idx}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
-          if (kc.type === "modifier") handleModifierToggle(kc.key);
-          else if (kc.type === "ctrl") sendKey(kc.key, { ctrl: true });
-          else sendKey(kc.key);
-        }}
+        onClick={() => pressPoolKey(kc)}
         className={`${cls} ${accent} ${textCls} whitespace-nowrap`}
         style={sizeStyle}
       >
@@ -491,6 +500,30 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
   };
 
   const isGridSwiping = () => !!swipeRef.current?.swiping;
+  // A pool key, wherever it sits (bottom bar, grid page 1, a page-2 slot).
+  const pressPoolKey = (k) => {
+    if (k.type === "modifier") handleModifierToggle(k.key);
+    else if (k.type === "ctrl") sendKey(k.key, { ctrl: true });
+    else if (k.type === "combo") sendKey(k.key, k.mods);
+    else sendKey(k.key);
+  };
+  // Put something in a page-2 slot: the slot keeps its place and where it is stored.
+  const assignSlot = (slot, content) => {
+    const base = slot
+      ? { id: slot.id, order: slot.order, scope: slot.scope, os: slot.os, workspacePath: slot.workspacePath }
+      : { id: newQuickKeyId(), scope: "all" };
+    quick.save({ ...base, ...content });
+    setPicker(null);
+  };
+  const moveQuickKey = (from, to) => {
+    const list = [...slotKeys];
+    const [moved] = list.splice(from, 1);
+    if (!moved) return;
+    list.splice(Math.min(to, list.length), 0, moved);
+    vibrate(15);
+    setOrderOverride(list.map((k) => k.id));
+    quick.saveMany(list.map((k, i) => ({ ...k, order: i + 1 }))).finally(() => setOrderOverride(null));
+  };
   // A custom key or history pick: typed onto the shell's line, Enter after when asked.
   const runQuickCommand = (command, enter) => {
     if (!bus || !sessionId || !command) return;
@@ -769,6 +802,12 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
             swipeRef.current = { x: e.clientX, y: e.clientY, swiping: false, dragging: false, width: e.currentTarget.clientWidth };
           }}
           onPointerMove={(e) => {
+            if (qDragRef.current) {
+              const slot = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-qslot]");
+              const over = slot ? Number(slot.dataset.qslot) : qDragRef.current.over;
+              if (over !== qDragRef.current.over) { vibrate(8); setQDrag({ ...qDragRef.current, over }); }
+              return;
+            }
             const sw = swipeRef.current;
             if (!sw) return;
             const dx = e.clientX - sw.x;
@@ -784,6 +823,13 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
             setGridDrag(atEdge ? dx * GRID_EDGE_RESIST : dx);
           }}
           onPointerUp={() => {
+            const drag = qDragRef.current;
+            if (drag) {
+              setQDrag(null);
+              if (drag.over === drag.from) setPicker({ slot: slotKeys[drag.from] });
+              else moveQuickKey(drag.from, drag.over);
+              return;
+            }
             const sw = swipeRef.current;
             if (sw?.dragging) {
               const dx = gridDragRef.current;
@@ -798,7 +844,7 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
             if (sw) sw.dragging = false;
             setGridDrag(0);
           }}
-          onPointerCancel={() => { if (swipeRef.current) swipeRef.current.dragging = false; setGridDrag(0); }}
+          onPointerCancel={() => { setQDrag(null); if (swipeRef.current) swipeRef.current.dragging = false; setGridDrag(0); }}
         >
           <div className="overflow-hidden">
             <div
@@ -812,11 +858,7 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
               <div className="grid grid-cols-7 gap-px w-1/2 pr-px">
                 {TERMINAL_GRID_ROWS.flat().map((cfg) => {
               const k = { ...TERMINAL_KEY_POOL.find((p) => p.id === cfg.id), ...cfg };
-              const press = () => {
-                if (k.type === "modifier") handleModifierToggle(k.key);
-                else if (k.type === "ctrl") sendKey(k.key, { ctrl: true });
-                else sendKey(k.key);
-              };
+              const press = () => pressPoolKey(k);
               const hold = k.hold ? () => sendKey(k.hold.key, { ctrl: !!k.hold.ctrl, shift: !!k.hold.shift }) : null;
               return (
                 <GridKey
@@ -841,29 +883,36 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
                   onPress={() => { vibrate(); setShowCommands(true); }}
                 />
                 {Array.from({ length: QUICK_KEY_SLOTS }, (_, i) => {
-                  const qk = quickKeys[i];
+                  const qk = slotKeys[i];
+                  const dropHere = qDrag && qDrag.over === i && qDrag.from !== i;
                   if (!qk) {
                     return (
-                      <GridKey
-                        key={`empty${i}`}
-                        label={<span className="text-text-subtle text-lg leading-none">+</span>}
-                        title={t("mobileKeyboard.qk_assignHint")}
-                        isSwiping={isGridSwiping}
-                        onPress={() => setKeyEditor({ initial: null })}
-                        onHold={() => setKeyEditor({ initial: null })}
-                        dim
-                      />
+                      <div key={`empty${i}`} data-qslot={i} className={`min-w-0 ${dropHere ? "ring-1 ring-brand-500 rounded-[3px]" : ""}`}>
+                        <GridKey
+                          label={<span className="text-text-subtle text-lg leading-none">+</span>}
+                          title={t("mobileKeyboard.qk_assignHint")}
+                          isSwiping={isGridSwiping}
+                          onPress={() => setPicker({ slot: null })}
+                          onHold={() => setPicker({ slot: null })}
+                          dim
+                        />
+                      </div>
                     );
                   }
+                  const poolKey = qk.type === "key" ? POOL_BY_ID.get(qk.keyId) : null;
                   return (
-                    <GridKey
-                      key={qk.id}
-                      label={<span className="truncate px-0.5 text-[11px]">{qk.label}</span>}
-                      title={qk.command}
-                      isSwiping={isGridSwiping}
-                      onPress={() => runQuickCommand(qk.command, qk.enter !== false)}
-                      onHold={() => setKeyEditor({ initial: qk })}
-                    />
+                    <div key={qk.id} data-qslot={i} className={`min-w-0 ${dropHere ? "ring-1 ring-brand-500 rounded-[3px]" : ""} ${qDrag?.from === i ? "opacity-50" : ""}`}>
+                      <GridKey
+                        label={poolKey && QUICK_KEY_ICONS[poolKey.id]
+                          ? <Icon name={QUICK_KEY_ICONS[poolKey.id]} size={18} />
+                          : <span className={`truncate px-0.5 ${poolKey ? "" : "text-[11px]"}`}>{qk.label}</span>}
+                        title={poolKey ? poolKey.label : qk.command}
+                        active={poolKey?.type === "modifier" && getModifierActive(poolKey.id)}
+                        isSwiping={isGridSwiping}
+                        onPress={() => (poolKey ? pressPoolKey(poolKey) : qk.type !== "key" && runQuickCommand(qk.command, qk.enter !== false))}
+                        onHold={() => setQDrag({ from: i, over: i })}
+                      />
+                    </div>
                   );
                 })}
                 </>
@@ -885,12 +934,29 @@ const MobileKeyboard = ({ bus, sessionId, onExpandChange, onRegisterTextApi, pla
         </div>
       )}
 
+      {picker && (
+        <QuickKeyPicker
+          slot={picker.slot}
+          commands={quickKeys.filter((k) => k.type !== "key")}
+          onPickKey={(k) => assignSlot(picker.slot, { type: "key", keyId: k.id, label: k.label, command: undefined, enter: undefined })}
+          onPickCommand={(c) => assignSlot(picker.slot, { type: "cmd", keyId: undefined, label: c.label, command: c.command, enter: c.enter !== false })}
+          onNewCommand={() => { setKeyEditor({ initial: null, slot: picker.slot }); setPicker(null); }}
+          onEditCommand={() => { setKeyEditor({ initial: picker.slot, slot: picker.slot }); setPicker(null); }}
+          onClear={() => { quick.remove(picker.slot); setPicker(null); }}
+          onClose={() => setPicker(null)}
+        />
+      )}
       {keyEditor && (
         <QuickKeyEditor
           initial={keyEditor.initial}
           platform={quick.platform}
           workspacePath={workspacePath}
-          onSave={(key) => { quick.save({ ...key, id: key.id || newQuickKeyId() }); setKeyEditor(null); }}
+          onSave={(key) => {
+            // A new command typed into a filled slot takes that slot's place.
+            const slot = keyEditor.slot;
+            quick.save({ ...key, type: "cmd", keyId: undefined, id: slot?.id || key.id || newQuickKeyId(), order: slot?.order || key.order });
+            setKeyEditor(null);
+          }}
           onDelete={(key) => { quick.remove(key); setKeyEditor(null); }}
           onClose={() => setKeyEditor(null)}
         />
@@ -1003,7 +1069,7 @@ function GridKey({ label, title, active, repeat, onPress, onHold, isSwiping = ()
       onClick={click}
       onMouseDown={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
-      className={`relative h-10 min-w-0 flex items-center justify-center text-[13px] font-medium rounded-[3px] touch-none overflow-hidden ${
+      className={`relative h-10 w-full min-w-0 flex items-center justify-center text-[13px] font-medium rounded-[3px] touch-none overflow-hidden ${
         active ? "bg-brand-500 text-white" : dim ? "bg-surface-2/50 text-text" : "bg-surface-2 text-text active:bg-surface-3"
       }`}
     >

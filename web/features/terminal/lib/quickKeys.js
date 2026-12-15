@@ -105,8 +105,34 @@ export function useQuickKeys(bus, enabled) {
   }, []);
 
   const save = useCallback((key) => write({ ...key, updatedAt: Date.now(), order: key.order || Date.now() }), [write]);
+  // Several keys in one go (a reorder): one put per host instead of one per key.
+  const saveMany = useCallback(async (list) => {
+    const now = Date.now();
+    const stamped = list.map((k) => ({ ...k, updatedAt: now }));
+    const device = stamped.filter((k) => k.scope === "device");
+    if (device.length) {
+      const ids = new Set(device.map((k) => k.id));
+      const next = [...readDevice().filter((k) => !ids.has(k.id)), ...device];
+      writeDevice(next);
+      setDeviceKeys(next);
+    }
+    const hosted = stamped.filter((k) => k.scope !== "device");
+    if (!hosted.length) return;
+    const own = busRef.current;
+    const perBus = new Map([[own, []]]);
+    for (const k of hosted) {
+      for (const b of (SHARED.has(k.scope) ? [...reachableBuses(), own] : [own])) {
+        if (!perBus.has(b)) perBus.set(b, []);
+        if (!perBus.get(b).includes(k)) perBus.get(b).push(k);
+      }
+    }
+    const entries = [...perBus].filter(([, keys]) => keys.length);
+    const results = await Promise.all(entries.map(([b, keys]) => ask(b, "quickKeys:put", { keys })));
+    const mine = results[entries.findIndex(([b]) => b === own)];
+    if (mine) setHostKeys(mine.keys);
+  }, []);
   // A removed key's scope stays on the tombstone so it reaches the same hosts.
   const remove = useCallback((key) => write({ id: key.id, scope: key.scope, deleted: true, updatedAt: Date.now() }), [write]);
 
-  return { keys: [...hostKeys, ...deviceKeys.map((k) => ({ ...k, scope: "device" }))], platform, save, remove, reload, scopes: QUICK_KEY_SCOPES };
+  return { keys: [...hostKeys, ...deviceKeys.map((k) => ({ ...k, scope: "device" }))], platform, save, saveMany, remove, reload, scopes: QUICK_KEY_SCOPES };
 }

@@ -27,9 +27,19 @@ function sanitize(k) {
   if (!id || !/^[A-Za-z0-9_-]+$/.test(id) || !updatedAt) return null;
   if (k.deleted === true) return { id, deleted: true, updatedAt };
   const label = str(k.label, QUICK_KEYS.LABEL_MAX);
-  const command = str(k.command, QUICK_KEYS.COMMAND_MAX);
-  if (!label || !command || !SCOPES.has(k.scope)) return null;
-  const out = { id, label, command, enter: k.enter !== false, scope: k.scope, order: Number.isFinite(k.order) ? k.order : updatedAt, updatedAt };
+  if (!label || !SCOPES.has(k.scope)) return null;
+  const order = Number.isFinite(k.order) ? k.order : updatedAt;
+  let out;
+  if (k.type === "key") {
+    // A built-in grid key (Esc, ^C, F5…): the client looks the id up in its own key pool.
+    const keyId = str(k.keyId, QUICK_KEYS.KEY_ID_MAX);
+    if (!keyId || !/^[A-Za-z0-9]+$/.test(keyId)) return null;
+    out = { id, type: "key", keyId, label, scope: k.scope, order, updatedAt };
+  } else {
+    const command = str(k.command, QUICK_KEYS.COMMAND_MAX);
+    if (!command) return null;
+    out = { id, label, command, enter: k.enter !== false, scope: k.scope, order, updatedAt };
+  }
   if (k.scope === "os") {
     if (!OSES.has(k.os)) return null;
     out.os = k.os;

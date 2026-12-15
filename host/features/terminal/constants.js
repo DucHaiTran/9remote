@@ -113,7 +113,8 @@ export const TITLE_SYNC = {
 export const QUICK_KEYS = {
   MAX_KEYS: 300,
   LABEL_MAX: 24,
-  COMMAND_MAX: 4000
+  COMMAND_MAX: 4000,
+  KEY_ID_MAX: 32
 };
 
 // PTY bounds: narrow cols irreversibly reflows scrollback.

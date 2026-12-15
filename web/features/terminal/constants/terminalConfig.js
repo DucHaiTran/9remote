@@ -408,6 +408,25 @@ export const TERMINAL_KEY_POOL = [
   { id: "ctrlX", label: "^X", key: "x", type: "ctrl" },
   { id: "ctrlY", label: "^Y", key: "y", type: "ctrl" },
   { id: "ctrlZ", label: "^Z", key: "z", type: "ctrl" },
+  { id: "ctrlB", label: "^B", key: "b", type: "ctrl" },
+  { id: "ctrlF", label: "^F", key: "f", type: "ctrl" },
+  { id: "ctrlG", label: "^G", key: "g", type: "ctrl" },
+  { id: "ctrlO", label: "^O", key: "o", type: "ctrl" },
+  { id: "ctrlS", label: "^S", key: "s", type: "ctrl" },
+  { id: "ctrlQ", label: "^Q", key: "q", type: "ctrl" },
+  { id: "ctrlBackslash", label: "^\\", key: "\\", type: "ctrl" },
+  { id: "ctrlRBracket", label: "^]", key: "]", type: "ctrl" },
+  // Fixed combos: `mods` are applied on top of whatever modifier is latched
+  { id: "shiftTab", label: "⇧Tab", key: "Tab", type: "combo", mods: { shift: true } },
+  { id: "ctrlLeft", label: "^←", key: "ArrowLeft", type: "combo", mods: { ctrl: true } },
+  { id: "ctrlRight", label: "^→", key: "ArrowRight", type: "combo", mods: { ctrl: true } },
+  { id: "shiftUp", label: "⇧↑", key: "ArrowUp", type: "combo", mods: { shift: true } },
+  { id: "shiftDown", label: "⇧↓", key: "ArrowDown", type: "combo", mods: { shift: true } },
+  { id: "altB", label: "M-B", key: "b", type: "combo", mods: { alt: true } },
+  { id: "altF", label: "M-F", key: "f", type: "combo", mods: { alt: true } },
+  { id: "altD", label: "M-D", key: "d", type: "combo", mods: { alt: true } },
+  { id: "altDot", label: "M-.", key: ".", type: "combo", mods: { alt: true } },
+  { id: "altBksp", label: "M-⌫", key: "Backspace", type: "combo", mods: { alt: true } },
   // Function keys
   { id: "f1", label: "F1", key: "F1", type: "key" },
   { id: "f2", label: "F2", key: "F2", type: "key" },
@@ -427,8 +446,47 @@ export const TERMINAL_KEY_POOL = [
   { id: "slash", label: "/", key: "/", type: "key" },
   { id: "backslash", label: "\\", key: "\\", type: "key" },
   { id: "dash", label: "-", key: "-", type: "key" },
-  { id: "underscore", label: "_", key: "_", type: "key" }
+  { id: "underscore", label: "_", key: "_", type: "key" },
+  { id: "space", label: "␣", key: " ", type: "key" },
+  { id: "amp", label: "&", key: "&", type: "key" },
+  { id: "star", label: "*", key: "*", type: "key" },
+  { id: "dollar", label: "$", key: "$", type: "key" },
+  { id: "backtick", label: "`", key: "`", type: "key" },
+  { id: "squote", label: "'", key: "'", type: "key" },
+  { id: "dquote", label: "\"", key: "\"", type: "key" },
+  { id: "colon", label: ":", key: ":", type: "key" },
+  { id: "semicolon", label: ";", key: ";", type: "key" },
+  { id: "equals", label: "=", key: "=", type: "key" },
+  { id: "plus", label: "+", key: "+", type: "key" },
+  { id: "lt", label: "<", key: "<", type: "key" },
+  { id: "gt", label: ">", key: ">", type: "key" },
+  { id: "lparen", label: "(", key: "(", type: "key" },
+  { id: "rparen", label: ")", key: ")", type: "key" },
+  { id: "lbracket", label: "[", key: "[", type: "key" },
+  { id: "rbracket", label: "]", key: "]", type: "key" },
+  { id: "lbrace", label: "{", key: "{", type: "key" },
+  { id: "rbrace", label: "}", key: "}", type: "key" },
+  { id: "hash", label: "#", key: "#", type: "key" },
+  { id: "bang", label: "!", key: "!", type: "key" },
+  { id: "at", label: "@", key: "@", type: "key" },
+  { id: "percent", label: "%", key: "%", type: "key" },
+  { id: "caret", label: "^", key: "^", type: "key" },
+  { id: "question", label: "?", key: "?", type: "key" }
 ];
+
+// The page-2 key picker: built-in keys grouped as shown (labels: mobileKeyboard.qk_grp_<id>).
+export const QUICK_KEY_PICKER_GROUPS = [
+  { id: "modifiers", ids: ["ctrl", "opt", "shift", "meta"] },
+  { id: "core", ids: ["esc", "tab", "shiftTab", "enter", "backspace", "space", "del", "ins"] },
+  { id: "arrows", ids: ["up", "down", "left", "right", "ctrlLeft", "ctrlRight", "shiftUp", "shiftDown"] },
+  { id: "nav", ids: ["home", "end", "pgup", "pgdn"] },
+  { id: "ctrl", ids: ["ctrlC", "ctrlD", "ctrlZ", "ctrlL", "ctrlR", "ctrlA", "ctrlE", "ctrlU", "ctrlK", "ctrlW", "ctrlB", "ctrlF", "ctrlP", "ctrlN", "ctrlT", "ctrlX", "ctrlY", "ctrlG", "ctrlO", "ctrlS", "ctrlQ", "ctrlBackslash", "ctrlRBracket"] },
+  { id: "alt", ids: ["altB", "altF", "altD", "altDot", "altBksp"] },
+  { id: "fn", ids: ["f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"] },
+  { id: "symbols", ids: ["pipe", "tilde", "slash", "backslash", "dash", "underscore", "amp", "star", "dollar", "backtick", "squote", "dquote", "colon", "semicolon", "equals", "plus", "lt", "gt", "lparen", "rparen", "lbracket", "rbracket", "lbrace", "rbrace", "hash", "bang", "at", "percent", "caret", "question"] }
+];
+// Pool keys drawn as icons on the grid (the font's arrow glyphs render unevenly).
+export const QUICK_KEY_ICONS = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
 
 export const TERMINAL_DEFAULT_BASIC = [
   "esc", "up", "down", "ctrlC", "ctrl", "opt", "shift", "tab", "slash"
