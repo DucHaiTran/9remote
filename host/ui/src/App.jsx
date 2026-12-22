@@ -23,6 +23,7 @@ const defaultState = {
   uptime: null,
   healthCheck: defaultHealthCheck,
   tunnelHealth: defaultTunnelHealth,
+  tunnelRetry: null,
 };
 
 const defaultTransport = { signaling: "off", rtcPeers: 0, wsPeers: 0, rtcDisabled: false };
@@ -126,7 +127,7 @@ export default function App() {
           latency: data.latency ?? null,
           uptime: data.uptime ?? null,
           healthCheck: data.healthCheck ?? defaultHealthCheck,
-          tunnelHealth: data.tunnelHealth ?? defaultTunnelHealth,
+          tunnelHealth: data.tunnelHealth ?? defaultTunnelHealth, tunnelRetry: data.tunnelRetry ?? null,
         });
         setPermissions({
           screenRecording: data.screenRecording ?? false,
@@ -167,7 +168,7 @@ export default function App() {
             latency: data.latency ?? null,
             uptime: data.uptime ?? null,
             healthCheck: data.healthCheck ?? defaultHealthCheck,
-            tunnelHealth: data.tunnelHealth ?? defaultTunnelHealth,
+            tunnelHealth: data.tunnelHealth ?? defaultTunnelHealth, tunnelRetry: data.tunnelRetry ?? null,
           });
         } else if (data.type === "log") {
           setLogs((prev) => {
@@ -290,6 +291,10 @@ export default function App() {
   };
 
   // Re-runs the full connect (session create + tunnel) via the agent's cmd poller
+  const handleRetryTunnel = () => {
+    fetch("/api/ui/retry-tunnel", { method: "POST" }).catch(() => {});
+  };
+
   const handleStartConnection = () => {
     fetch("/api/ui/start", { method: "POST" }).catch(() => {});
   };
@@ -492,6 +497,8 @@ export default function App() {
       healthCheck={mainState.healthCheck}
       transport={transport}
       tunnelUrl={mainState.tunnelUrl}
+      tunnelRetry={mainState.tunnelRetry}
+      onRetryTunnel={handleRetryTunnel}
       oneTimeKey={mainState.oneTimeKey}
       oneTimeKeyExpiresAt={mainState.oneTimeKeyExpiresAt}
       permanentKey={mainState.permanentKey}

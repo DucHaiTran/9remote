@@ -31,7 +31,7 @@ import { closeAllBrowsers } from "./features/browser/browserEngine.js";
 import {
   loadUiState, loadDesktopState, refreshPermissionsAsync, pushUiEvent, setRemoteAvailable,
   handleSseEvents, handleStateGet, handleStatePost,
-  handleStop, handleStart, handleStopTunnel, handleShutdown,
+  handleStop, handleStart, handleRetryTunnel, handleStopTunnel, handleShutdown,
   handleConnections, handleDesktopToggle, handleRtcToggle, handleLogsGet, handleLogsClear,
   handlePermissionsGet, handlePermissionsRequest,
   handleAutoStartGet, handleAutoStartPost,
@@ -245,6 +245,7 @@ const ROUTES = [
   { path: "/api/ui/state",         method: "POST", handler: handleStatePost },
   { path: "/api/ui/stop",          method: "POST", handler: handleStop },
   { path: "/api/ui/start",         method: "POST", handler: handleStart },
+  { path: "/api/ui/retry-tunnel",  method: "POST", handler: handleRetryTunnel },
   { path: "/api/ui/stop-tunnel",   method: "POST", handler: handleStopTunnel },
   { path: "/api/ui/shutdown",      method: "POST", handler: handleShutdown },
   { path: "/api/update",           method: "POST", handler: handleUpdate },

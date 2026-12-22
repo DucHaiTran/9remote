@@ -8,6 +8,8 @@ export default {
     connect: "Connect",
     disconnect: "Disconnect",
     loading: "Loading...",
+    tunnelRateLimited: "Cloudflare is limiting new tunnels, next try at {time}. LAN and Tailscale still work.",
+    tunnelDnsPending: "The tunnel is up and waiting for its DNS record. LAN and Tailscale still work.",
     cancel: "Cancel",
     confirm: "Confirm",
     exitAppTitle: "Exit 9Remote?",

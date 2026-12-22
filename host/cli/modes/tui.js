@@ -19,7 +19,7 @@ import {
 } from "../core/localApi.js";
 import { startServerWithRestart, setupExitHandler, shutdownAll } from "../core/lifecycle.js";
 import { setupCmdPoller } from "../core/cmdPoller.js";
-import { makeTunnelRestartHandler, startBackgroundTunnelReconnect, cancelActiveBgTunnel } from "../tunnel/manager.js";
+import { makeTunnelRestartHandler, startBackgroundTunnelReconnect, publishWhenReachable, cancelActiveBgTunnel } from "../tunnel/manager.js";
 import { waitForTunnelReady } from "../tunnel/readiness.js";
 import { updateTunnelUrl, markRemoteOffline, startSessionHeartbeat } from "../tunnel/urlSync.js";
 import { ensureKeyData } from "../session/key.js";
@@ -112,6 +112,11 @@ export async function tuiMode() {
   // Foreground: one spawn attempt. Fail or health-timeout → show QR (RTC-only)
   // + background reconnect. RTC signaling is already live (server child).
   let result = null;
+  let pending = null;
+  const onReady = async (r) => {
+    saveState({ apiKey: keyData.key, tunnelUrl: r.tunnelUrl, tunnelPid: r.child?.pid });
+    await setStep(STEP.READY, { tunnelUrl: r.tunnelUrl });
+  };
   if (remoteOnline) {
     try {
       result = await spawnQuickTunnel(
@@ -129,23 +134,20 @@ export async function tuiMode() {
     saveState({ apiKey: keyData.key, tunnelUrl: result.tunnelUrl, tunnelPid: result.child?.pid });
     await setStep(STEP.VERIFYING);
     if (!(await waitForTunnelReady(result.tunnelUrl))) {
-      logger.warn("Tunnel health check timed out — bg reconnect");
-      tunnelRef.current = null;
+      logger.warn("Tunnel address not answering yet — keeping it, publishing once it does");
       currentTunnelUrl = "";
-      result = null;
+      pending = result;
     } else {
       await onTunnelUrl(result.tunnelUrl);
     }
   }
+  if (pending) publishWhenReachable(pending, { onUrlUpdate: onTunnelUrl, onReady });
   if (!result && remoteOnline) {
     startBackgroundTunnelReconnect(SERVER_PORT, {
       onUrlUpdate: onTunnelUrl,
       onRestart: makeTunnelRestartHandler({ onUrlUpdate: onTunnelUrl, setTunnel: (c) => { tunnelRef.current = c; } }),
       setActiveTunnel: (c) => { tunnelRef.current = c; },
-      onReady: async (r) => {
-        saveState({ apiKey: keyData.key, tunnelUrl: r.tunnelUrl, tunnelPid: r.child?.pid });
-        await setStep(STEP.READY, { tunnelUrl: r.tunnelUrl });
-      },
+      onReady,
     });
   }
 

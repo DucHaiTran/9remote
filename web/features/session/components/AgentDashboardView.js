@@ -10,6 +10,7 @@ import { HOMEPAGE_URL } from "@/shared/constants/API";
 import { usePendingDeviceStore } from "@/features/session/stores/pendingDeviceStore";
 import { APP_STORE_URL, PLAY_STORE_URL } from "@/features/landing/constants/landingConfig";
 import "./agentDashboard.css";
+import { useI18n } from "@/shared/i18n";
 import { copyText } from "@/shared/utils/clipboard";
 
 /* Full port of host dashboard (MainScreen + App state layer). One home:
@@ -352,7 +353,24 @@ function ClientItem({ client, onRemove, onApprove, onLabel }) {
 function tunnelStatus(main) {
   if (main.step > 0 && main.step < 5) return { color: "var(--warn)", label: "connecting", blink: true };
   if (main.tunnelHealth?.status === "healthy") return { color: "var(--success)", label: "healthy" };
+  if (main.tunnelRetry?.reason === "rateLimited") return { color: "var(--warn)", label: "limited", retry: true, retryPath: "/api/ui/retry-tunnel" };
+  if (main.tunnelRetry?.reason === "dnsPending") return { color: "var(--warn)", label: "waiting for DNS", blink: true };
   return { color: "var(--danger)", label: "down", retry: true };
+}
+
+const TUNNEL_NOTES = { rateLimited: "common.tunnelRateLimited", dnsPending: "common.tunnelDnsPending" };
+
+/* Why there is no tunnel address yet, and when the next try is. */
+function TunnelNote({ retry }) {
+  const { t } = useI18n();
+  const key = TUNNEL_NOTES[retry?.reason];
+  if (!key) return null;
+  const time = retry.retryAt ? new Date(retry.retryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  return (
+    <p className="relative z-[1] mt-3 self-center max-w-[380px] text-center text-xs leading-relaxed" style={{ color: "var(--text-main)" }}>
+      {t(key, { time })}
+    </p>
+  );
 }
 
 /* DO signaling + peer count — the RTC half of "which carrier is alive". */
@@ -574,7 +592,8 @@ export default function AgentDashboardView() {
     step: 0, stepDesc: "", tunnelUrl: "",
     oneTimeKey: "", oneTimeKeyExpiresAt: null, pairingUsed: false,
     permanentKey: "", qrUrl: "",
-    tunnelHealth: { status: "unknown", checkedAt: null }
+    tunnelHealth: { status: "unknown", checkedAt: null },
+    tunnelRetry: null
   });
   const [permissions, setPermissions] = useState({ screenRecording: false, accessibility: false });
   const [transport, setTransport] = useState(null);
@@ -638,7 +657,8 @@ export default function AgentDashboardView() {
           pairingUsed: data.pairingUsed ?? false,
           permanentKey: data.permanentKey ?? "",
           qrUrl: data.qrUrl ?? "",
-          tunnelHealth: data.tunnelHealth ?? { status: "unknown", checkedAt: null }
+          tunnelHealth: data.tunnelHealth ?? { status: "unknown", checkedAt: null },
+          tunnelRetry: data.tunnelRetry ?? null
         });
         setPermissions({ screenRecording: data.screenRecording ?? false, accessibility: data.accessibility ?? false });
         if (data.transport) setTransport(data.transport);
@@ -670,7 +690,8 @@ export default function AgentDashboardView() {
           pairingUsed: data.pairingUsed ?? false,
           permanentKey: data.permanentKey ?? "",
           qrUrl: data.qrUrl ?? "",
-          tunnelHealth: data.tunnelHealth ?? { status: "unknown", checkedAt: null }
+          tunnelHealth: data.tunnelHealth ?? { status: "unknown", checkedAt: null },
+          tunnelRetry: data.tunnelRetry ?? null
         });
       } else if (data.type === "updateAvailable") {
         setUpdateVersion(data.version);
@@ -836,7 +857,7 @@ export default function AgentDashboardView() {
                     <span
                       role="button"
                       title="Retry tunnel connection"
-                      onClick={() => post("/api/ui/start")}
+                      onClick={() => post(tunnel.retryPath || "/api/ui/start")}
                       className="material-symbols-outlined flex-shrink-0 cursor-pointer"
                       style={{ fontSize: 14, color: "var(--text-muted)" }}
                     >
@@ -863,6 +884,7 @@ export default function AgentDashboardView() {
               title={remoteEnabled ? "Turn off remote access" : "Turn on remote access"}
             />
           </div>
+          {remoteEnabled && <TunnelNote retry={main.tunnelRetry} />}
         </section>
 
         {/* ═══ RIGHT — manage ═══ */}

@@ -65,6 +65,8 @@ let uiState = {
   },
   // Ongoing tunnel health status (polled every N seconds after READY)
   tunnelHealth: { status: "unknown", checkedAt: null },
+  // Why there is no tunnel address yet: { reason: "rateLimited" | "dnsPending" | "failed", retryAt }
+  tunnelRetry: null,
 };
 
 let desktopEnabled = false;
@@ -84,6 +86,7 @@ export function loadUiState() {
         // replacement code right after one was consumed (or the key replaced).
         // Persisting it would silence the QR on every later start too.
         uiState = { ...uiState, ...saved, pairingUsed: false };
+        if (!(saved.tunnelRetry?.retryAt > Date.now())) uiState.tunnelRetry = null;
       }
     }
   } catch { }
@@ -338,6 +341,11 @@ export function handleStart(req, res) {
   jsonOk(res);
   updateUiState({ step: STEP.PREPARING, stepDesc: "" });
   writeCmd("start-tunnel");
+}
+
+export function handleRetryTunnel(req, res) {
+  jsonOk(res);
+  writeCmd("retry-tunnel");
 }
 
 export function handleStopTunnel(req, res) {

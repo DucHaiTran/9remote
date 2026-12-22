@@ -425,9 +425,29 @@ function TunnelSteps({ step, stepDesc, t }) {
   );
 }
 
+const TUNNEL_NOTES = { rateLimited: "remote.tunnelRateLimited", dnsPending: "remote.tunnelDnsPending" };
+
+/** Why there is no tunnel yet, and when the next try is */
+function TunnelNote({ retry, onRetry, t }) {
+  const key = TUNNEL_NOTES[retry?.reason];
+  if (!key) return null;
+  const time = retry.retryAt ? new Date(retry.retryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  return (
+    <div className="glass-card relative z-[1] mt-4 w-full p-3.5 flex items-center gap-3 flex-shrink-0">
+      <span className="material-symbols-outlined flex-shrink-0" style={{ fontSize: 20, color: "var(--warn)" }}>schedule</span>
+      <p className="flex-1 min-w-0 text-xs leading-relaxed" style={{ color: "var(--text-main)" }}>{t(key, { time })}</p>
+      {retry.reason === "rateLimited" && (
+        <button onClick={onRetry} className="glass-btn flex-shrink-0 text-xs font-semibold px-3 py-2 rounded-lg">
+          {t("remote.tunnelRetryNow")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function MainScreen({
   agentReachable = true,
-  step, stepDesc = "", healthCheck, transport, tunnelUrl, oneTimeKey, oneTimeKeyExpiresAt, permanentKey, qrUrl,
+  step, stepDesc = "", healthCheck, transport, tunnelUrl, tunnelRetry, onRetryTunnel, oneTimeKey, oneTimeKeyExpiresAt, permanentKey, qrUrl,
   permissions, desktopEnabled, updateVersion, isUpdating = false, connections = [], version = "",
   onRequestPermission, onDesktopToggle, onStop, onStartConnection, onShutdown, onGenerateOneTimeKey, onRegenerateKey, logs = [], onClearLogs,
   theme, onToggleTheme,
@@ -550,6 +570,8 @@ export default function MainScreen({
               </div>
             )}
           </div>
+
+          {remoteEnabled && <TunnelNote retry={tunnelRetry} onRetry={onRetryTunnel} t={t} />}
 
           {/* Remote master switch — pinned to the bottom so it never competes
               with the pairing content above it. Not a <button>: the retry icon

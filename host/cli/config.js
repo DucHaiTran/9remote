@@ -33,6 +33,8 @@ export const DELAYS = {
   killCloudflaredMs: 500,
   killCloudflaredTuiMs: 300,
   serverBootMs: 2000,
+  serverReadyMaxMs: 60000,
+  serverPollMs: 200,
   // A second CLI that finds a live server re-checks after this before exiting —
   // must exceed the max graceful shutdown (500ms flush + 1.5s heartbeat), or a
   // server caught mid-shutdown (restart_agent) would read as alive.
@@ -40,6 +42,23 @@ export const DELAYS = {
   trayReadyMs: 1000,
   postReadyHoldMs: 2000,
   bgSpawnFlushMs: 400,
+};
+
+// Cloudflare's 429/1015 on new quick tunnels: 10 min, 20 min, then a random 30–60 min.
+export const TUNNEL_LIMIT = {
+  stateFile: "tunnelRateLimit.json",
+  stepsMs: [600000, 1200000],
+  jitter: 0.2,
+  longMinMs: 1800000,
+  longMaxMs: 3600000,
+  waitTickMs: 1000,
+};
+
+// A new quick-tunnel hostname can take long to appear in DNS while its edge connection is fine.
+export const TUNNEL_DNS = {
+  probeIntervalMs: 15000,
+  // How long to keep an address nobody could reach yet; longer after each one given up.
+  graceMs: [1800000, 3600000, 7200000],
 };
 
 // Minimum gap between two cloudflared spawns — trycloudflare rate-limits bursts

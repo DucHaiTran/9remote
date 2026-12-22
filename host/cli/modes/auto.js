@@ -12,7 +12,7 @@ import {
 } from "../core/localApi.js";
 import { startServerWithRestart, setupExitHandler } from "../core/lifecycle.js";
 import { setupCmdPoller } from "../core/cmdPoller.js";
-import { makeTunnelRestartHandler, startBackgroundTunnelReconnect } from "../tunnel/manager.js";
+import { makeTunnelRestartHandler, startBackgroundTunnelReconnect, publishWhenReachable } from "../tunnel/manager.js";
 import { updateTunnelUrl, markRemoteOffline, startSessionHeartbeat } from "../tunnel/urlSync.js";
 import { waitForTunnelReady } from "../tunnel/readiness.js";
 import { ensureKeyData, getVersion } from "../session/key.js";
@@ -67,6 +67,8 @@ async function startServerAndTunnel(selectedKey) {
   };
   // Foreground: one spawn attempt. Fail/health-timeout → RTC-only + background reconnect.
   let result = null;
+  let pending = null;
+  const onReady = (r) => setStep(STEP.READY, { tunnelUrl: r.tunnelUrl });
   if (remoteOnline) {
     try {
       result = await spawnQuickTunnel(
@@ -82,18 +84,18 @@ async function startServerAndTunnel(selectedKey) {
     tunnelRef.current = result.child;
     tunnelUrl = result.tunnelUrl;
     if (!(await waitForTunnelReady(tunnelUrl))) {
-      logger.warn("Tunnel health check timed out — bg reconnect");
-      tunnelRef.current = null;
+      logger.warn("Tunnel address not answering yet — keeping it, publishing once it does");
       tunnelUrl = "";
-      result = null;
+      pending = result;
     }
   }
+  if (pending) publishWhenReachable(pending, { onUrlUpdate, onReady });
   if (!result && remoteOnline) {
     startBackgroundTunnelReconnect(SERVER_PORT, {
       onUrlUpdate,
       onRestart: makeTunnelRestartHandler({ onUrlUpdate, setTunnel: (c) => { tunnelRef.current = c; } }),
       setActiveTunnel: (c) => { tunnelRef.current = c; },
-      onReady: async (r) => { await setStep(STEP.READY, { tunnelUrl: r.tunnelUrl }); },
+      onReady,
     });
   }
 

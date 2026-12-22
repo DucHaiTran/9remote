@@ -1,35 +1,60 @@
-import { spawnQuickTunnel, killCloudflared, hasLiveTunnel } from "../utils/cloudflared.js";
-import { computeDelay, retryForever } from "../utils/backoff.js";
+import { spawnQuickTunnel, discardTunnel, hasLiveTunnel, getActiveTunnelUrl, markTunnelReachable } from "../utils/cloudflared.js";
+import { TUNNEL_RATE_LIMITED, waitForRetry } from "../utils/tunnelGate.js";
+import { probeTunnelOnce } from "../utils/dnsProbe.js";
+import { computeDelay } from "../utils/backoff.js";
 import { RETRY_CONFIG } from "../../lib/constants.js";
 import { createLogger } from "../../lib/logger.js";
+import { pushUiState } from "../core/localApi.js";
+import { TUNNEL_DNS } from "../config.js";
 
 const logger = createLogger("tunnel");
 
-export async function spawnQuickTunnelWithRetry(localPort, onUrlUpdate, onRestart, onRetry) {
-  let attempt = 0;
-  while (true) {
-    attempt++;
+// Every loop that may still create or publish a tunnel; stop/start/shutdown cancels them all.
+const activeLoops = new Set();
+export function cancelActiveBgTunnel() {
+  for (const ctx of activeLoops) ctx.cancelled = true;
+  activeLoops.clear();
+}
+
+async function runLoop(fn) {
+  const ctx = { cancelled: false };
+  activeLoops.add(ctx);
+  try { return await fn(ctx); }
+  finally { activeLoops.delete(ctx); }
+}
+
+// Spawns until a tunnel is up. Null = cancelled, or another path brought one up in the meantime:
+// spawning then would kill that one during startup's stale-pid cleanup.
+async function spawnUntilUp(localPort, { onUrlUpdate, onRestart = null, config, ctx }) {
+  for (let attempt = 1; !ctx.cancelled; attempt++) {
+    if (hasLiveTunnel()) {
+      logger.info("a tunnel is already live — standing down");
+      return null;
+    }
     try {
-      return await spawnQuickTunnel(localPort, onUrlUpdate, onRestart);
+      const r = await spawnQuickTunnel(localPort, onUrlUpdate, onRestart);
+      if (ctx.cancelled) { discardTunnel(r.child); return null; }
+      pushUiState({ tunnelRetry: null });
+      return r;
     } catch (err) {
-      const delay = computeDelay(RETRY_CONFIG.tunnelSpawn, attempt);
-      logger.warn(`spawn attempt ${attempt} failed: ${err?.message || err} — retry in ${delay}ms`);
-      onRetry?.({ attempt, delay });
-      await new Promise((r) => setTimeout(r, delay));
+      if (ctx.cancelled) return null;
+      const limited = err?.code === TUNNEL_RATE_LIMITED;
+      const retryAt = limited ? err.retryAt : Date.now() + computeDelay(config, attempt);
+      logger.warn(`spawn attempt ${attempt} failed: ${err?.message || err} — next try at ${new Date(retryAt).toISOString()}`);
+      pushUiState({ tunnelRetry: { reason: limited ? "rateLimited" : "failed", retryAt } });
+      await waitForRetry(retryAt, ctx);
     }
   }
+  return null;
 }
 
 // First spawn registers this restart handler in cloudflared.js; subsequent restarts reuse it
-export function makeTunnelRestartHandler({ onUrlUpdate, setTunnel, onRetry }) {
+export function makeTunnelRestartHandler({ onUrlUpdate, setTunnel }) {
   return async (port) => {
     try {
-      const r = await spawnQuickTunnelWithRetry(port, onUrlUpdate, null, onRetry);
-      // A background reconnect loop may still be waiting out its backoff from an
-      // earlier failure. It has no way to notice this tunnel, so on its next wake
-      // it spawns another cloudflared, whose startup kills the stale pid — which
-      // is the tunnel serving traffic right now. Cancel it: the restart succeeded,
-      // so there is nothing left for that loop to recover.
+      const r = await runLoop((ctx) => spawnUntilUp(port, { onUrlUpdate, config: RETRY_CONFIG.tunnelSpawn, ctx }));
+      if (!r) return;
+      // Other loops still waiting out a backoff have nothing left to recover.
       cancelActiveBgTunnel();
       setTunnel(r.child);
       await onUrlUpdate(r.tunnelUrl);
@@ -40,46 +65,41 @@ export function makeTunnelRestartHandler({ onUrlUpdate, setTunnel, onRetry }) {
   };
 }
 
-// Background reconnect after foreground spawn failed or health-timed-out.
-// Never gives up; backoff in minutes to avoid spamming trycloudflare rate limits.
-// Singleton ctx so any mode's stop/shutdown can cancel the active loop.
-let activeBgCtx = null;
-export function cancelActiveBgTunnel() {
-  if (activeBgCtx) { activeBgCtx.cancelled = true; activeBgCtx = null; }
-}
+// Background reconnect after the foreground spawn failed. Never gives up.
 export function startBackgroundTunnelReconnect(localPort, { onUrlUpdate, onRestart, setActiveTunnel, onReady }) {
   cancelActiveBgTunnel(); // supersede any lingering loop from a previous start
-  const ctx = { cancelled: false };
-  activeBgCtx = ctx;
-  retryForever({
-    config: RETRY_CONFIG.tunnelRateLimit,
-    task: async () => {
-      if (ctx.cancelled) return true;
-      // Another path may have brought a tunnel up while this loop sat in its
-      // backoff. Spawning now would kill it during startup's stale-pid cleanup,
-      // taking down a working tunnel to replace it with an identical one.
-      if (hasLiveTunnel()) {
-        logger.info("bg-tunnel: a tunnel is already live — standing down");
-        return true;
-      }
-      const r = await spawnQuickTunnel(localPort, onUrlUpdate, onRestart);
-      // Spawn resolved after cancel — clean up the orphan, skip side effects
-      if (ctx.cancelled) { try { killCloudflared(); } catch {} return true; }
-      // Decouple side effects from spawn success — a failure here (e.g. Worker
-      // sync) must not make retryForever respawn an already-up tunnel.
-      try {
-        setActiveTunnel?.(r.child);
-        await onUrlUpdate?.(r.tunnelUrl);
-        await onReady?.(r);
-        logger.info(`bg tunnel up: ${r.tunnelUrl}`);
-      } catch (err) {
-        logger.error(`bg tunnel post-spawn failed: ${err?.message || err}`);
-      }
-      return true; // success → stop the loop
-    },
-    label: "bg-tunnel",
-    log: (m) => logger.info(m),
-    ctx,
+  return runLoop(async (ctx) => {
+    const r = await spawnUntilUp(localPort, { onUrlUpdate, onRestart, config: RETRY_CONFIG.tunnelRateLimit, ctx });
+    if (!r) return;
+    // A failure past this point (e.g. Worker sync) must not respawn a tunnel that is already up.
+    try {
+      setActiveTunnel?.(r.child);
+      await onUrlUpdate?.(r.tunnelUrl);
+      await onReady?.(r);
+      logger.info(`bg tunnel up: ${r.tunnelUrl}`);
+    } catch (err) {
+      logger.error(`bg tunnel post-spawn failed: ${err?.message || err}`);
+    }
   });
-  return ctx;
+}
+
+// The tunnel is up but its address does not answer yet (usually no DNS record so far).
+// Keep it and publish the address once it works; a new tunnel would start that wait over.
+export function publishWhenReachable({ child, tunnelUrl }, { onUrlUpdate, onReady, probe = probeTunnelOnce, intervalMs = TUNNEL_DNS.probeIntervalMs }) {
+  cancelActiveBgTunnel();
+  pushUiState({ tunnelRetry: { reason: "dnsPending", retryAt: null } });
+  return runLoop(async (ctx) => {
+    while (!ctx.cancelled && getActiveTunnelUrl() === tunnelUrl) {
+      if ((await probe(tunnelUrl)).ok) {
+        if (ctx.cancelled || getActiveTunnelUrl() !== tunnelUrl) return;
+        markTunnelReachable(tunnelUrl);
+        pushUiState({ tunnelRetry: null });
+        await onUrlUpdate(tunnelUrl);
+        await onReady?.({ child, tunnelUrl });
+        logger.info(`tunnel reachable: ${tunnelUrl}`);
+        return;
+      }
+      await waitForRetry(Date.now() + intervalMs, ctx);
+    }
+  }).catch((err) => logger.error(`publishing tunnel failed: ${err?.message || err}`));
 }

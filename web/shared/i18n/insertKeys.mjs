@@ -1,5 +1,5 @@
 // i18n bulk key inserter — add new keys to ALL locales at once (no manual per-file edits).
-// Usage: node web/shared/i18n/insertKeys.mjs <data.json>
+// Usage: node web/shared/i18n/insertKeys.mjs <data.json> [localesDir]  (host UI: host/ui/src/i18n/locales)
 // JSON shape: { "anchor": "existingKey", "translations": { "en": { newKey: "..." }, "vi": {...} } }
 // Inserts each locale's keys right AFTER the line containing anchor. Idempotent. Missing locale → en fallback.
 
@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, readdirSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 
-const LOCALES_DIR = join(dirname(fileURLToPath(import.meta.url)), "locales");
+const LOCALES_DIR = process.argv[3] || join(dirname(fileURLToPath(import.meta.url)), "locales");
 
 const dataPath = process.argv[2];
 if (!dataPath) {

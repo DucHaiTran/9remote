@@ -8,6 +8,7 @@ import { browserFetch, NPM_REGISTRY_URL, NPM_INSTALL_SPEC, PACKAGE_NAME, PATHS }
 import { killAll as killAllPids, getPidsDir } from "./pids.js";
 import { getCliEntry, getNodeBin, nodeBinEnvPrefix } from "./autostart.js";
 import { UPDATE } from "../config.js";
+import { killListenersSh, killListenersCmd } from "./portKill.js";
 import { createLogger } from "../../lib/logger.js";
 
 const logger = createLogger("update");
@@ -34,9 +35,9 @@ function cleanupBeforeUpdate() {
 
   try {
     if (process.platform === "win32") {
-      execSync(`for /f "tokens=5" %a in ('netstat -aon ^| findstr :${SERVER_PORT}') do taskkill /F /PID %a`, { stdio: "ignore", windowsHide: true });
+      execSync(killListenersCmd(SERVER_PORT), { stdio: "ignore", windowsHide: true });
     } else {
-      execSync(`lsof -ti:${SERVER_PORT} | xargs kill -9 2>/dev/null || true`, { stdio: "ignore" });
+      execSync(killListenersSh(SERVER_PORT), { stdio: "ignore" });
     }
   } catch {}
 
@@ -220,7 +221,7 @@ for %%N in (cloudflared agent) do (
 )
 
 REM Safety net: kill anything still bound to our server port.
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :${SERVER_PORT}') do taskkill /F /PID %%a >nul 2>&1
+${killListenersCmd(SERVER_PORT, { inBatch: true })} >nul 2>&1
 
 REM Let Windows flush file handles before npm renames node_modules\\9remote.
 timeout /t 3 /nobreak >nul
@@ -262,7 +263,7 @@ for name in cloudflared agent; do
 done
 
 # Safety net: kill anything still bound to our server port.
-lsof -ti:${SERVER_PORT} | xargs kill -9 2>/dev/null || true
+${killListenersSh(SERVER_PORT)}
 sleep 2
 
 echo "🔄 Installing new version..."
@@ -443,7 +444,7 @@ for %%N in (cloudflared agent) do (
     del /f /q "${pidsDir}\\%%N.pid" >nul 2>&1
   )
 )
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :${SERVER_PORT}') do taskkill /F /PID %%a >nul 2>&1
+${killListenersCmd(SERVER_PORT, { inBatch: true })} >nul 2>&1
 timeout /t 1 /nobreak >nul
 
 REM Loading gate: hold the port with an updating page during reinstall (retries its bind)
@@ -479,7 +480,7 @@ if not "!NEWVER!"=="${latest}" (
 del /f /q "${lock}" >nul 2>&1
 
 REM Free the port for the new agent (kills the loading gate)
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :${SERVER_PORT}') do taskkill /F /PID %%a >nul 2>&1
+${killListenersCmd(SERVER_PORT, { inBatch: true })} >nul 2>&1
 timeout /t 1 /nobreak >nul
 
 wscript "${restartVbsPath}"
@@ -518,7 +519,7 @@ for name in cloudflared agent; do
     rm -f "$f"
   fi
 done
-lsof -ti:${SERVER_PORT} | xargs kill -9 2>/dev/null || true
+${killListenersSh(SERVER_PORT)}
 
 # Loading gate holds the port so webview reloads show "updating", not black. It retries
 # its own bind, so the port needs no settling sleep before it starts.
@@ -544,7 +545,7 @@ if [ "$NEWVER" != "${latest}" ]; then
 fi
 
 # Free the port for the new agent (kills the loading gate)
-lsof -ti:${SERVER_PORT} | xargs kill -9 2>/dev/null || true
+${killListenersSh(SERVER_PORT)}
 sleep 1
 
 rm -f "${lock}"

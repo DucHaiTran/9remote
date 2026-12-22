@@ -5,6 +5,8 @@ export default {
     statusBlocked: "Needs input",
     statusDone: "Your turn",
     loading: "लोड हो रहा है...",
+    tunnelRateLimited: "Cloudflare is limiting new tunnels, next try at {time}. LAN and Tailscale still work.",
+    tunnelDnsPending: "The tunnel is up and waiting for its DNS record. LAN and Tailscale still work.",
     cancel: "रद्द करें",
     confirm: "पुष्टि करें",
     exitAppTitle: "Exit 9Remote?",

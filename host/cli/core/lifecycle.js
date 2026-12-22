@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import { SERVER_PORT, RETRY_CONFIG, NODE_BIN, nodeSpawnEnv, PATHS } from "../../lib/constants.js";
 import { createLogger } from "../../lib/logger.js";
 import { computeDelay } from "../utils/backoff.js";
+import { killListenersSh, killListenersCmd } from "../utils/portKill.js";
 
 const logger = createLogger("server");
 import { killCloudflared, resetRestartCounter } from "../utils/cloudflared.js";
@@ -25,10 +26,9 @@ const DEV_SERVER = path.resolve(__dirname, "../../index.js");
 export function killProcessOnPort(port) {
   try {
     if (process.platform === "win32") {
-      execSync(`for /f "tokens=5" %a in ('netstat -aon ^| findstr :${port}') do taskkill /F /PID %a`, { stdio: "ignore", windowsHide: true });
+      execSync(killListenersCmd(port), { stdio: "ignore", windowsHide: true });
     } else {
-      // Listeners only: agent CLIs hold client connections to this port and must survive.
-      execSync(`lsof -ti:${port} -sTCP:LISTEN | xargs kill -9 2>/dev/null || true`, { stdio: "ignore" });
+      execSync(killListenersSh(port), { stdio: "ignore" });
     }
   } catch {}
 }

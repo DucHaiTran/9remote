@@ -5,6 +5,8 @@ export default {
     statusBlocked: "Needs input",
     statusDone: "Your turn",
     loading: "Đang tải...",
+    tunnelRateLimited: "Cloudflare đang giới hạn, thử lại lúc {time}. LAN và Tailscale vẫn dùng được.",
+    tunnelDnsPending: "Đường hầm đã mở, đang chờ Cloudflare tạo DNS. LAN và Tailscale vẫn dùng được.",
     cancel: "Hủy",
     confirm: "Xác nhận",
     exitAppTitle: "Thoát 9Remote?",

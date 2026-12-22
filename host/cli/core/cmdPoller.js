@@ -5,13 +5,14 @@ import { createLogger } from "../../lib/logger.js";
 const logger = createLogger("cmd");
 import { readAndClearCmd, loadKey, saveKey, loadState, loadSettings } from "../utils/state.js";
 import { stopTunnelHealthWatchdog, updateTunnelHealthUrl } from "../utils/tunnelHealth.js";
-import { ensureCloudflared, spawnQuickTunnel } from "../utils/cloudflared.js";
+import { ensureCloudflared, spawnQuickTunnel, discardTunnel, resetRestartCounter } from "../utils/cloudflared.js";
+import { retryTunnelNow } from "../utils/tunnelGate.js";
 import { updateTrayTooltip } from "../utils/tray.js";
 import { getConsistentMachineId } from "../utils/machineId.js";
 import { generateApiKeyV2, headOf, maskApiKey } from "../utils/apiKey.js";
 import { registerSession } from "../utils/token.js";
-import { apiGet, apiPost, pushUiState, setStep, onBinaryProgress } from "./localApi.js";
-import { makeTunnelRestartHandler, startBackgroundTunnelReconnect, cancelActiveBgTunnel } from "../tunnel/manager.js";
+import { apiGet, apiPost, pushUiState, setStep, onBinaryProgress, waitForServer } from "./localApi.js";
+import { makeTunnelRestartHandler, startBackgroundTunnelReconnect, publishWhenReachable, cancelActiveBgTunnel } from "../tunnel/manager.js";
 import { waitForTunnelReady } from "../tunnel/readiness.js";
 import { updateTunnelUrl, markRemoteOffline, startSessionHeartbeat } from "../tunnel/urlSync.js";
 import { showConnectionInfo } from "../session/display.js";
@@ -37,6 +38,9 @@ export function setupCmdPoller(getActiveTunnel, setActiveTunnel, apiKey, getServ
         const handled = await handleStart(getActiveTunnel, setActiveTunnel, apiKey);
         if (handled === "alreadyRunning") { busy = false; return; }
       }
+      else if (cmd === "retry-tunnel") {
+        if (!retryTunnelNow()) await handleStart(getActiveTunnel, setActiveTunnel, apiKey);
+      }
       else if (cmd === "regenerate-key") await handleRegenerate();
       else if (cmd === "shutdown") handleShutdown(getActiveTunnel, setActiveTunnel);
       else if (cmd === "update") {
@@ -56,16 +60,18 @@ export function setupCmdPoller(getActiveTunnel, setActiveTunnel, apiKey, getServ
 async function handleStop(getActiveTunnel, setActiveTunnel, apiKey) {
   cancelActiveBgTunnel();
   stopTunnelHealthWatchdog();
+  // Without this the exit handler and the liveness watchdog would bring the tunnel straight back.
+  resetRestartCounter();
   const tunnel = getActiveTunnel();
   if (tunnel) {
-    tunnel.kill();
+    discardTunnel(tunnel);
     setActiveTunnel(null);
     logger.info("Tunnel stopped");
   }
   // Nothing remote can reach us now — the Worker must stop handing out this key,
   // including the 300s grace window it would otherwise keep it alive for.
   if (apiKey) await markRemoteOffline(apiKey);
-  await setStep(STEP.STOPPED, { tunnelUrl: "", oneTimeKey: "", oneTimeKeyExpiresAt: null, qrUrl: "" });
+  await setStep(STEP.STOPPED, { tunnelUrl: "", oneTimeKey: "", oneTimeKeyExpiresAt: null, qrUrl: "", tunnelRetry: null });
   updateTrayTooltip({ tunnelUrl: "", running: true });
 }
 
@@ -97,6 +103,8 @@ async function handleStart(getActiveTunnel, setActiveTunnel, apiKey) {
   cancelActiveBgTunnel();
   logger.info("Starting...");
   try {
+    // A state pushed before the server listens is lost, and with it why there is no tunnel.
+    await waitForServer();
     await setStep(STEP.PREPARING);
     await ensureCloudflared(onBinaryProgress);
 
@@ -116,9 +124,6 @@ async function handleStart(getActiveTunnel, setActiveTunnel, apiKey) {
     // Spawn tunnel after a successful session. Fail/health-timeout is non-fatal:
     // show QR (RTC-only) and let the background reconnect loop retry.
     await setStep(STEP.TUNNELING);
-    const onRetry = ({ attempt, delay }) => {
-      pushUiState({ tunnelRetry: { attempt, delay, at: Date.now() } });
-    };
     // Foreground: one spawn attempt (90s timeout inside spawnQuickTunnel).
     // Fail or health-timeout → show QR (RTC-only) + background reconnect.
     let result = null;
@@ -126,22 +131,22 @@ async function handleStart(getActiveTunnel, setActiveTunnel, apiKey) {
       result = await spawnQuickTunnel(
         SERVER_PORT,
         onUrlUpdate,
-        makeTunnelRestartHandler({ onUrlUpdate, setTunnel: (c) => setActiveTunnel(c), onRetry }),
+        makeTunnelRestartHandler({ onUrlUpdate, setTunnel: (c) => setActiveTunnel(c) }),
       );
     } catch (err) {
       logger.error(`Tunnel spawn failed: ${err?.message || err} — QR RTC-only, bg retry`);
     }
     pushUiState({ tunnelRetry: null });
     let tunnelUrl = "";
+    let pending = null;
     if (result) {
       setActiveTunnel(result.child);
       tunnelUrl = result.tunnelUrl;
       await setStep(STEP.VERIFYING);
       if (!(await waitForTunnelReady(tunnelUrl))) {
-        logger.warn("Tunnel health check timed out — bg reconnect");
+        logger.warn("Tunnel address not answering yet — keeping it, publishing once it does");
         tunnelUrl = "";
-        setActiveTunnel(null);
-        result = null;
+        pending = result;
       } else {
         // Foreground first URL never fires spawnQuickTunnel's onUrlUpdate — sync + watchdog here
         await onUrlUpdate(tunnelUrl);
@@ -151,12 +156,14 @@ async function handleStart(getActiveTunnel, setActiveTunnel, apiKey) {
     // Foreground success reaches READY here — only the bg-reconnect onReady did
     // before, so a started-from-UI tunnel reported "down" to RTC clients forever.
     await setStep(STEP.READY, { tunnelUrl });
+    const onReady = (r) => setStep(STEP.READY, { tunnelUrl: r.tunnelUrl });
+    if (pending) publishWhenReachable(pending, { onUrlUpdate, onReady });
     if (!result) {
       startBackgroundTunnelReconnect(SERVER_PORT, {
         onUrlUpdate,
-        onRestart: makeTunnelRestartHandler({ onUrlUpdate, setTunnel: (c) => setActiveTunnel(c), onRetry }),
+        onRestart: makeTunnelRestartHandler({ onUrlUpdate, setTunnel: (c) => setActiveTunnel(c) }),
         setActiveTunnel,
-        onReady: async (r) => { await setStep(STEP.READY, { tunnelUrl: r.tunnelUrl }); },
+        onReady,
       });
     }
   } catch (err) {

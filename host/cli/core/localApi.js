@@ -1,5 +1,6 @@
 import os from "os";
 import { SERVER_PORT, STEP } from "../../lib/constants.js";
+import { DELAYS } from "../config.js";
 import { renderProgress, updateProgressDesc } from "../utils/tui.js";
 
 // Dev override: point the CLI at a dev/local server without touching the
@@ -63,6 +64,16 @@ export function onBinaryProgress({ phase, percent }) {
 
 export async function isServerRunning() {
   return !!(await apiGet("/api/health"));
+}
+
+/** Resolves once the server answers, or false after DELAYS.serverReadyMaxMs. */
+export async function waitForServer() {
+  const deadline = Date.now() + DELAYS.serverReadyMaxMs;
+  while (Date.now() < deadline) {
+    if (await isServerRunning()) return true;
+    await new Promise((r) => setTimeout(r, DELAYS.serverPollMs));
+  }
+  return false;
 }
 
 export async function fetchServerState() {
