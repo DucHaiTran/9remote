@@ -32,6 +32,7 @@ import { broadcast, activeProtocols } from "../../transport/broadcast.js";
 import { nextSeq, currentSeq, cacheChunk, clearSession as clearSeqSession } from "./seqStore.js";
 import { AUTO_NAME_DEBOUNCE_MS, OUTPUT_SLICE_BYTES, RESPAWN_RESUME_DELAY_MS, FG_PROBE, TITLE_SYNC } from "./constants.js";
 import { createLogger } from "../../lib/logger.js";
+import { SRV_CAPS } from "../../lib/transportConstants.js";
 
 const termLogger = createLogger("terminal");
 
@@ -581,7 +582,7 @@ export async function setupTerminalHandlers(socket, io, apiKey) {
   onConnectCheck?.();
   // What THIS agent understands. The client mirrors it with its own "caps" — both
   // sides need the announcement before either may switch off the legacy wire form.
-  socket.emit("srvCaps", { env2: 1, seqCtl: 1, inputAck: 1, promptDedupe: 1 });
+  socket.emit("srvCaps", SRV_CAPS);
   socket.emit("serverInfo", setupTerminalSocket._buildServerInfo?.());
 
   setupSessionHandlers(socket, io, sessions, workspaces, sessionWorkspaces, sessionOrder);

@@ -78,6 +78,8 @@ export function initialState() {
     // Carrier RTT probes in flight — id → {timer, resolve, adapter}.
     _rttPending: new Map(),
     _rttSeq: 0,
+    _rttLate: new Map(),     // timed-out probes a slow link may still answer — id → adapter
+    _carrierCheck: null,     // { adapter, verdict } — the check unanswered requests share
 
     // Resume-from-background probe state. OS suspends the tab → iceConnectionState
     // events deferred → RTC may report "open" while dead. Track when we went hidden

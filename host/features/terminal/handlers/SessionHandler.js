@@ -3,6 +3,7 @@ import * as daemonClient from "../ptyDaemonClient.js";
 import { getDefaultShell, getDefaultCwd, buildShellEnv, saveSessionBuffer, loadSessionBuffer, deleteSessionBuffer, saveSessionMetadata, saveWorkspaces, loadSessionNote, saveSessionNote, deleteSessionNote, UPLOAD_DIR } from "../ptyHelper.js";
 import { resolveShell, getShellList, defaultPlainShellId, SESSION_NAME_MAX, AUTO_NAME_RE, OUTPUT_SLICE_BYTES } from "../constants.js";
 import { createLogger } from "../../../lib/logger.js";
+import { SRV_CAPS } from "../../../lib/transportConstants.js";
 
 const capsLogger = createLogger("terminal");
 import { detectAgentClis, agentRenameCommand, agentIdFromProcess } from "../agentCatalog.js";
@@ -683,7 +684,7 @@ export function setupSessionHandlers(socket, io, sessions, workspaces, sessionWo
     capsLogger.debug(`[caps] client announced: ${JSON.stringify(caps)}`);
     if (caps?.fragOut) socket.data.fragOut = true;
     if (caps?.fragCtl) socket.data.fragCtl = true;
-    socket.emit("srvCaps", { env2: 1, fragCtl: 1, seqCtl: 1, inputAck: 1, promptDedupe: 1 });
+    socket.emit("srvCaps", SRV_CAPS);
   });
 
   // Scroll-up history fetch: emit older prefix only to the requesting socket.

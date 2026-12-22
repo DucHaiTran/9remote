@@ -39,7 +39,7 @@ import {
 } from "../lib/deviceApproval.js";
 import { admissionGate, submitTailProof, noteTailFailure, presentedTailOf, finishTailRejection, handleTailProof, verdictStateOf, onTailProven, clearProofWaiters, PROOF_DEADLINE, verifyKeyTail } from "../lib/deviceAuth.js";
 import { openSealedTail } from "../lib/hostKey.js";
-import { ADMISSION, DEVICE_GATE, TAIL_VERDICT, TAIL_REJECT_REASON, CHANNELS } from "../lib/transportConstants.js";
+import { ADMISSION, DEVICE_GATE, TAIL_VERDICT, TAIL_REJECT_REASON, CHANNELS, SRV_CAPS } from "../lib/transportConstants.js";
 import { headOf, tailOf } from "../cli/utils/apiKey.js";
 import { createLogger } from "../lib/logger.js";
 import { ConnectionRegistry } from "./ConnectionRegistry.js";
@@ -208,7 +208,7 @@ function syncClientSession(socket) {
   issueKeyToPairedDevice(socket);
   const info = setupTerminalSocket._buildServerInfo?.();
   if (info) socket.emit("serverInfo", info);
-  socket.emit("srvCaps", { env2: 1, fragCtl: 1, seqCtl: 1, inputAck: 1, promptDedupe: 1, rttCtl: 1 });
+  socket.emit("srvCaps", SRV_CAPS);
   socket.emit("tunnel:updated", getTunnelPayload());
 }
 

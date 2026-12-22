@@ -140,3 +140,6 @@ export const TRANSPORT_PROFILES = {
     }
   }
 };
+
+// What this host announces in "srvCaps". One list: clients take the latest announcement as the truth.
+export const SRV_CAPS = { env2: 1, fragCtl: 1, seqCtl: 1, inputAck: 1, promptDedupe: 1, rttCtl: 1 };

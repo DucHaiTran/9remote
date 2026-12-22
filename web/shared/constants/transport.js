@@ -206,7 +206,10 @@ export const WS_CONTROL_CARRY_MS = 60000;
 export const RTT_PROBE = {
   intervalMs: 4000,
   timeoutMs: 2000,
-  missesBeforeFailover: 2
+  missesBeforeFailover: 2,
+  // Nothing proves the lane itself broke (host busy, or no other lane to compare): wait longer.
+  quietMissesBeforeRedial: 5,
+  lateKept: 16
 };
 
 // Sequenced control stream — every control envelope carries {sq, ep, rs}; each

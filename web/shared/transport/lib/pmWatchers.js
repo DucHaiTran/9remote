@@ -1,9 +1,10 @@
-import { ADAPTER_STATE, CHANNELS, NET_RECOVERY, RESUME_PROBE_TIMEOUT_MS, RESUME_PROBE_SKIP_HIDDEN_MS, RTC_RESTART, RTC_HEARTBEAT_LEGACY_TIMEOUT_MS, RTT_PROBE } from "@/shared/constants/transport";
+import { ADAPTER_STATE, NET_RECOVERY, RESUME_PROBE_TIMEOUT_MS, RESUME_PROBE_SKIP_HIDDEN_MS, RTC_RESTART, RTC_HEARTBEAT_LEGACY_TIMEOUT_MS, RTT_PROBE } from "@/shared/constants/transport";
 import { isWsZombie } from "../wsZombie";
 import { STREAM_EVENTS } from "../seqStream";
 import { debugLog } from "@/shared/utils/debugLog";
 import { termLog } from "@/shared/utils/termLog";
 import { selectedIceTraffic } from "./controlRouting";
+import { createHealthTick, iceTraffic, lastAliveAt } from "./carrierHealth";
 
 // Watchers for tab visibility/freeze and network handover to trigger RTC recovery.
 // Coalesces rapid visibility/resume/online events into a single recovery pass.
@@ -56,6 +57,8 @@ export function probeAdapter(pm, adapter, reason = "probe") {
     const timer = setTimeout(() => {
       if (!pm._rttPending.delete(id)) return;
       termLog("switch", `rtt probe TIMEOUT (${reason}, ${adapter.constructor.id})`);
+      pm._rttLate.set(id, adapter);
+      if (pm._rttLate.size > RTT_PROBE.lateKept) pm._rttLate.delete(pm._rttLate.keys().next().value);
       resolve(false);
     }, RTT_PROBE.timeoutMs);
     pm._rttPending.set(id, { timer, resolve, adapter });
@@ -131,7 +134,8 @@ export function attachWatchers(pm) {
   document.addEventListener("freeze", freezeHandler);
 
   // Network handover invalidates NAT bindings; trigger recovery on network change.
-  const netHandler = () => {
+  let netType = navigator.connection?.type;
+  const handover = () => {
     clearTimeout(pm._netDebounceTimer);
     pm._netDebounceTimer = setTimeout(() => {
       if (navigator.onLine === false) { termLog("switch", "net-change: still offline → wait"); return; }
@@ -146,41 +150,33 @@ export function attachWatchers(pm) {
       pm._probeAttempts = 0;
       pm._rtcGivenUp = false;
       pm._giveUpIp = null;
-      if (pm._shouldRenegotiate()) pm._restartRtc("net-change");
+      if (!pm._shouldRenegotiate()) return;
+      // A peer that still says "open" was negotiated on the old network: ask it.
+      if (pm._adapters.get("rtc")?.ready) probeRtcOnResume(pm);
+      else pm._restartRtc("net-change");
     }, NET_RECOVERY.debounceMs);
   };
-  window.addEventListener("online", netHandler);
-  navigator.connection?.addEventListener?.("change", netHandler);
-
-  // Carrier health loop — one decision point for the write path, whichever
-  // carrier currently owns control. The host heartbeat only proves inbound, so
-  // an idle half-dead peer stays "open" and keeps control pinned to it. Two
-  // missed round trips fail over; old hosts answer nothing (no rttCtl).
-  const rttMisses = new Map();
-  const rttTick = async () => {
-    if (document.visibilityState === "hidden") return;
-    if (!pm._srvCaps?.rttCtl || pm._rttPending.size) return;
-    const carrier = pm._pickAdapter?.(CHANNELS.control);
-    if (!carrier?.ready) return;
-    const id = carrier.constructor.id;
-    const alive = await probeAdapter(pm, carrier, "tick");
-    if (!carrier.ready) return; // torn down by another recovery path mid-probe
-    if (alive == null) return;
-    if (alive) { rttMisses.set(id, 0); return; }
-    const misses = (rttMisses.get(id) || 0) + 1;
-    rttMisses.set(id, misses);
-    if (misses < RTT_PROBE.missesBeforeFailover) return;
-    rttMisses.set(id, 0);
-    termLog("switch", `rtt missed ×${RTT_PROBE.missesBeforeFailover} on ${id} → failover`);
-    if (id === "rtc") {
-      if (pm._adapters.get("ws")?.ready) pm.carryControlOnWs?.("rtt-miss");
-      else pm._forceRestartRtc("rtt-miss");
-      return;
-    }
-    // The tunnel owns control right now — re-dial it, the other lane takes over
-    // automatically while it comes back.
-    carrier.retryNow?.("rtt-miss");
+  // Chrome fires "change" for every new speed estimate too. Only a new kind of link is a
+  // handover; otherwise ask the tunnel socket and re-dial it if it stays silent.
+  const connectionHandler = () => {
+    const type = navigator.connection?.type;
+    if (type !== netType) { netType = type; handover(); return; }
+    clearTimeout(pm._netProbeTimer);
+    pm._netProbeTimer = setTimeout(async () => {
+      const ws = pm._adapters.get("ws");
+      if (!ws?.ready || document.visibilityState === "hidden") return;
+      const sentAt = Date.now();
+      if (await probeAdapter(pm, ws, "net-estimate") !== false) return;
+      if (!ws.ready || lastAliveAt(ws) > sentAt) return;
+      if (await probeAdapter(pm, ws, "net-estimate-2") === false && ws.ready && (ws.lateRttAt ?? 0) < sentAt) ws.retryNow?.("net-estimate");
+    }, NET_RECOVERY.debounceMs);
   };
+  window.addEventListener("online", handover);
+  navigator.connection?.addEventListener?.("change", connectionHandler);
+
+  // Carrier health loop — one decision point for the write path, whichever carrier
+  // currently owns control. Old hosts answer nothing (no rttCtl).
+  const rttTick = createHealthTick(pm);
   const rttTimer = setInterval(rttTick, RTT_PROBE.intervalMs);
 
   return {
@@ -190,8 +186,9 @@ export function attachWatchers(pm) {
       document.removeEventListener("app-visibility", appVisibilityHandler);
       document.removeEventListener("resume", resumeHandler);
       document.removeEventListener("freeze", freezeHandler);
-      window.removeEventListener("online", netHandler);
-      navigator.connection?.removeEventListener?.("change", netHandler);
+      window.removeEventListener("online", handover);
+      navigator.connection?.removeEventListener?.("change", connectionHandler);
+      clearTimeout(pm._netProbeTimer);
       clearTimeout(pm._netDebounceTimer);
       pm._netDebounceTimer = null;
       clearTimeout(pm._resumeCoalesceTimer);
@@ -251,10 +248,14 @@ export function probeRtcOnResume(pm) {
   // A round trip on the write path is the truth: a same-network peer usually
   // survived the suspension, and tearing it down only buys a DO negotiation.
   if (pm._srvCaps?.rttCtl) {
-    probeAdapter(pm, rtc, "resume").then((alive) => {
+    const iceBefore = iceTraffic(rtc);
+    probeAdapter(pm, rtc, "resume").then(async (alive) => {
       if (alive == null) return;
       if (alive) { termLog("switch", "resume rtt alive → keep rtc"); return; }
+      const [before, after] = await Promise.all([iceBefore, iceTraffic(rtc)]);
       if (pm._adapters.get("rtc") !== rtc) return;
+      // The path moves and only the host is silent: the health tick decides, not this one miss.
+      if (rtc.ready && before != null && after > before) { termLog("switch", "resume rtt missed, ice alive → keep rtc"); return; }
       termLog("switch", "resume rtt DEAD → forceRestartRtc");
       pm._forceRestartRtc("resume-rtt-dead");
     });

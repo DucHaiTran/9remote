@@ -3,6 +3,7 @@ import { STREAM_EVENTS } from "../seqStream";
 import { debugLog } from "@/shared/utils/debugLog";
 import { termLog } from "@/shared/utils/termLog";
 import { probeRtcLiveness } from "./pmWatchers";
+import { checkCarrier, VERDICT } from "./carrierHealth";
 
 // Control message sending, ack tracking, buffering, and inbound dispatch.
 //
@@ -139,7 +140,11 @@ function dispatchAck(pm, env) {
 /** Probe reply: the named carrier's write path is proven for this round trip. */
 function resolveRttProbe(pm, payload) {
   const pending = pm._rttPending?.get(payload?.id);
-  if (!pending) return;
+  if (!pending) {
+    const late = pm._rttLate?.get(payload?.id);
+    if (late) { late.lateRttAt = Date.now(); pm._rttLate.delete(payload.id); }
+    return;
+  }
   pm._rttPending.delete(payload.id);
   clearTimeout(pending.timer);
   pending.resolve(true);
@@ -206,7 +211,8 @@ export function handleControlEvent(pm, env) {
   if (event === "srvCaps") {
     const caps = args[0] ?? env;
     debugLog("transport", `[pm] srvCaps from host: ${JSON.stringify(caps)}`);
-    pm._srvCaps = caps || {};
+    // Hosts up to 3.0.114 repeat this without rttCtl, which switched the carrier checks off after a reconnect.
+    pm._srvCaps = { ...(pm._srvCaps?.rttCtl && { rttCtl: pm._srvCaps.rttCtl }), ...caps };
     if (caps?.seqCtl && !pm._peerSeqCtl) {
       pm._peerSeqCtl = true;
       termLog("switch", "host announced seqCtl → sequenced control stream active");
@@ -254,7 +260,8 @@ function handleTunnelUpdated(pm, data) {
     if (localIp) pm._auth.localIp = localIp;
     pm._wsCallbacks.onUrlUpdate?.({ tunnelUrl, localIp });
     const ws = pm._adapters.get("ws");
-    if (ws && (!ws.ready || urlChanged)) {
+    // A socket on the LAN address does not ride the tunnel, so a new tunnel URL is not its problem.
+    if (ws && (!ws.ready || (urlChanged && ws.connectionMode !== "local"))) {
       termLog("switch", `tunnel:updated → ${urlChanged ? "url changed" : "ws not ready"} → retry ws with new URL`);
       try { ws.retryNow("tunnel-updated"); } catch {}
     }
@@ -279,6 +286,23 @@ const ACK_RETRY_SAFE = new Set(["getSessions", "getWorkspaces", "bg:get", "bg:li
 // carrier died — probe the ICE path instead of tearing down a healthy peer.
 const SLOW_ACK_EVENTS = new Set(["ai:prompt"]);
 
+// Verified rounds before an idempotent read is asked again over WS.
+const ACK_REASK_ROUND = 2;
+
+function reaskOverWs(pm, ackId, ctx) {
+  const ws = pm._adapters.get("ws");
+  if (!ws?.ready || !ACK_RETRY_SAFE.has(ctx?.event)) return false;
+  const cb = pm._pendingAcks.get(ackId);
+  pm._pendingAcks.delete(ackId);
+  if (ws.send(CHANNELS.control, { event: ctx.event, args: ctx.args, cb })) {
+    termLog("switch", `ack-timeout ${ctx.event} → retry via ws`);
+    return true;
+  }
+  // Not writable after all: keep the ask pending for the next carrier flush.
+  pm._pendingAcks.set(ackId, cb);
+  return false;
+}
+
 export function scheduleAckTimeout(pm, ackId, ctx) {
   const timer = setTimeout(() => {
     pm._ackTimers.delete(ackId);
@@ -289,34 +313,38 @@ export function scheduleAckTimeout(pm, ackId, ctx) {
     // Held for re-admission: the carrier is fine, the host just has not re-admitted yet.
     if (pm._admitQueue?.includes(ackId)) return;
 
-    // Slow-by-design acks: retry over WS when the host dedupes by promptId (a repeat
-    // is a no-op there), otherwise measure ICE traffic before blaming the carrier.
+    // Slow-by-design acks: a copy over WS is a no-op on a host that dedupes by promptId.
     if (SLOW_ACK_EVENTS.has(ctx?.event)) {
       const dedupeSafe = pm._srvCaps?.promptDedupe && ctx.args?.[0]?.promptId;
-      if (cb && ws?.ready && dedupeSafe) {
-        // A fresh unsequenced copy, still carrying the ackId: the host answers a
-        // repeated promptId with ok instead of running it twice, and unlike the sq
-        // replay it still answers when the ring entry was already applied. The ack
-        // stays pending — the WS lane resolves it.
-        if (sendOn(pm, ws, { event: ctx.event, args: ctx.args, ackId })) {
-          termLog("switch", `ack-timeout ${ctx.event} → resend over ws (slow ack)`);
-          pm.carryControlOnWs?.(`ack-timeout:${ctx.event}`);
-          return;
-        }
+      // Still carrying the ackId: unlike the sq replay the host answers a repeat even when
+      // the ring entry was already applied. The ack stays pending — the WS lane resolves it.
+      if (cb && ws?.ready && dedupeSafe && !ctx.rounds) {
+        if (sendOn(pm, ws, { event: ctx.event, args: ctx.args, ackId })) termLog("switch", `ack-timeout ${ctx.event} → resend over ws (slow ack)`);
         // The adapter looks ready but its socket refuses writes — re-dial it so the
         // pending ask replays on the next open.
-        try { ws.forceReconnect?.(); } catch {}
+        else try { ws.forceReconnect?.(); } catch {}
       }
-      if (rtc?.ready || rtc?.state === ADAPTER_STATE.open) {
-        probeRtcLiveness(pm, `ack-timeout:${ctx.event}`);
-      }
+      if (rtc?.ready && !pm._srvCaps?.rttCtl) probeRtcLiveness(pm, `ack-timeout:${ctx.event}`);
     }
 
-    // Sequenced peers: the stream only repairs a hole a later frame exposes, so a
-    // missing ack on a quiet session leaves the request unconfirmed forever when
-    // the RTC write path is dead under a live inbound (app resumed from background).
-    // Move control to the tunnel now; the replay carries the same sq, so the peer
-    // runs it at most once. ai:prompt is excluded — its ack is slow by design.
+    // Hosts that answer probes: ask the lane before blaming it. A slow request (git push, a
+    // busy host) is not a broken carrier, and rebuilding a working one is what loops.
+    if (pm._seqActive() && cb && rtc?.ready && pm._srvCaps?.rttCtl) {
+      checkCarrier(pm, rtc, `ack-timeout:${ctx?.event || "?"}`).then((verdict) => {
+        if (!pm._pendingAcks.has(ackId)) return;
+        if (verdict === VERDICT.dead) { pm.carryControlOnWs?.(`ack-timeout:${ctx?.event || "?"}`); return; }
+        if (verdict === VERDICT.alive) flushBuffer(pm);
+        const rounds = (ctx?.rounds || 0) + 1;
+        // A reply lost on a quiet session exposes no hole, so ask idempotent reads once more.
+        if (verdict === VERDICT.alive && rounds === ACK_REASK_ROUND && reaskOverWs(pm, ackId, ctx)) return;
+        scheduleAckTimeout(pm, ackId, { ...ctx, rounds });
+      });
+      return;
+    }
+
+    // Sequenced host without probes: a missing ack is the only sign of a dead RTC write path
+    // under a live inbound. Move control to the tunnel; the replay carries the same sq, so the
+    // peer runs it at most once.
     if (pm._seqActive() && cb && !SLOW_ACK_EVENTS.has(ctx?.event) && ws?.ready && rtc?.ready) {
       pm.carryControlOnWs?.(`ack-timeout:${ctx?.event || "?"}`);
       return;
@@ -324,15 +352,7 @@ export function scheduleAckTimeout(pm, ackId, ctx) {
 
     // The sequencer only repairs a hole a later frame exposes, so a lost reply on a quiet
     // session is never replayed — ask these idempotent reads again over WS.
-    if (cb && ctx && ws?.ready && ACK_RETRY_SAFE.has(ctx.event)) {
-      pm._pendingAcks.delete(ackId);
-      if (ws.send(CHANNELS.control, { event: ctx.event, args: ctx.args, cb })) {
-        termLog("switch", `ack-timeout ${ctx.event} → retry via ws (rtc zombie?)`);
-        return;
-      }
-      // Not writable after all: keep the ask pending for the next carrier flush.
-      pm._pendingAcks.set(ackId, cb);
-    }
+    if (cb && reaskOverWs(pm, ackId, ctx)) return;
 
     // Stream active: the request re-sends itself on whichever carrier is up and
     // the host answers once, so a missing ack is not a zombie signal — leave it

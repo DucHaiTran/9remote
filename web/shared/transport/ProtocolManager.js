@@ -302,6 +302,8 @@ export class ProtocolManager {
       p.resolve?.(null);
     }
     this._rttPending.clear();
+    this._rttLate.clear();
+    this._carrierCheck = null;
     this._disarmRestart();
     termLog("switch", `RESET attempts (was ${this._rtcRestartAttempts}) reason=pm-disconnect`);
     this._rtcRestartAttempts = 0;

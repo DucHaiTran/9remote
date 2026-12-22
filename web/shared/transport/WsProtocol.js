@@ -1,7 +1,7 @@
 import { BaseProtocol } from "./BaseProtocol";
 import { TunnelAdapter } from "./adapters/TunnelAdapter";
 import { LocalFirstAdapter } from "./adapters/LocalFirstAdapter";
-import { API_ENDPOINTS } from "@/shared/constants/API";
+import { API_ENDPOINTS, CONNECT_TIMEOUT_MS } from "@/shared/constants/API";
 import { FEATURES, BEHAVIOR } from "@/shared/constants/features";
 import { ADAPTER_STATE, CHANNELS, WS_ZOMBIE_MS, WS_OUTBOUND_STALL_MS } from "@/shared/constants/transport";
 import { debugLog } from "@/shared/utils/debugLog";
@@ -11,6 +11,12 @@ const RETRY = BEHAVIOR.retry;
 
 // Collapse visibilitychange + online burst into single retry.
 const RETRY_NOW_THROTTLE_MS = 3000;
+
+/** Wait before the n-th retry: grows, so a host in trouble is not hammered. */
+export function retryDelay(attempt, updating = false) {
+  if (updating) return RETRY.interval;
+  return Math.min(RETRY.interval * RETRY.backoffFactor ** Math.max(attempt - 1, 0), RETRY.maxInterval);
+}
 
 export class WsProtocol extends BaseProtocol {
   static id = "ws";
@@ -24,6 +30,8 @@ export class WsProtocol extends BaseProtocol {
     this._retryTimer = null;
     this._retryAttempt = 0;
     this._retryScheduled = false;
+    this._openedAt = 0;
+    this._shortLives = 0; // sockets in a row that opened and dropped at once
     this._retryNowTimer = null;
     this._destroyed = false;
     this._blocked = false;
@@ -212,6 +220,7 @@ export class WsProtocol extends BaseProtocol {
         if (this._socket?.connected && this._socket !== socket) { try { socket.disconnect(); } catch {} return; }
         this._connectionMode = mode;
         this._socket = socket;
+        this._openedAt = Date.now();
         this._retryAttempt = 0;
         this._updating = false;
         this._maxAttempts = this._reconnectMaxAttempts;
@@ -350,6 +359,17 @@ export class WsProtocol extends BaseProtocol {
     if (this._destroyed || this._blocked || this._retryScheduled || this._connecting) return;
     this._retrySeq++;
     this._retryAttempt++;
+    if (this._openedAt) {
+      this._shortLives = Date.now() - this._openedAt < RETRY.stableMs ? this._shortLives + 1 : 0;
+      this._openedAt = 0;
+    }
+    if (this._shortLives >= RETRY.shortLivesBeforeBackoff) {
+      this._socket?.disconnect();
+      this._socket = null;
+      this._retryAttempt = 0;
+      this._scheduleRetry(this._shortLives);
+      return;
+    }
     if (this._retryAttempt > BEHAVIOR.reconnect.fastFailThreshold) {
       this._retryAttempt = 0;
       this._scheduleRetry();
@@ -360,10 +380,10 @@ export class WsProtocol extends BaseProtocol {
     this._connectInternal();
   }
 
-  _scheduleRetry() {
+  _scheduleRetry(step = this._retryAttempt) {
     if (this._retryScheduled || this._destroyed || this._blocked) return;
     this._retryScheduled = true;
-    this._retryTimer = setTimeout(() => this._doRetry(), RETRY.interval);
+    this._retryTimer = setTimeout(() => this._doRetry(), retryDelay(step, this._updating));
   }
 
   async _doRetry() {
@@ -391,9 +411,13 @@ export class WsProtocol extends BaseProtocol {
     termLog("switch", `ws retry ${attempt}/${this._maxAttempts}`);
     this._ctx?.onRetryStatus?.({ isRetrying: true, attempt, maxAttempts: this._maxAttempts, failed: false });
 
+    // The page's own origin is the address; asking for another would move this page onto the tunnel.
+    if (typeof window !== "undefined" && this._auth.tunnelUrl === window.location?.origin) { this._redial(); return; }
+
     try {
       const resp = await fetch(API_ENDPOINTS.connect, {
         method: "POST",
+        signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ apiKey: this._auth.apiKey })
       });
@@ -415,14 +439,18 @@ export class WsProtocol extends BaseProtocol {
       this._auth.localIp = localIp || null;
       this._connectionMode = "local";
       this._ctx?.onUrlUpdate?.({ tunnelUrl, localIp });
-      this._socket?.disconnect();
-      this._retryScheduled = false;
-      this._connectInternal();
+      this._redial();
     } catch {
       if (seq !== this._retrySeq) return;
-      this._retryScheduled = false;
-      this._scheduleRetry();
+      // No fresh address: the last one may still answer (LAN with no internet).
+      this._redial();
     }
+  }
+
+  _redial() {
+    this._socket?.disconnect();
+    this._retryScheduled = false;
+    this._connectInternal();
   }
 
   _cancelRetry() {
