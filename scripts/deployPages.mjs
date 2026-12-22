@@ -52,6 +52,12 @@ export default {
 };
 `;
 
+// Names under _next/static carry a content hash; everything else must be asked for again.
+const HEADERS_SRC = `/_next/static/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+`;
+
 function run(cmd) {
   execSync(cmd, { cwd: ROOT, stdio: "inherit" });
 }
@@ -68,6 +74,7 @@ fs.rmSync(PAGES_DIR, { recursive: true, force: true });
 // The .gz copies are for the host's LAN port; Cloudflare compresses on its own.
 fs.cpSync(OUT_DIR, PAGES_DIR, { recursive: true, filter: (src) => !src.endsWith(".gz") });
 fs.writeFileSync(path.join(PAGES_DIR, "_worker.js"), WORKER_SRC);
+fs.writeFileSync(path.join(PAGES_DIR, "_headers"), HEADERS_SRC);
 
 if (!projectExists()) run(`npx wrangler pages project create ${PROJECT} --production-branch ${PRODUCTION_BRANCH} --force`);
 run(`npx wrangler pages deploy ${PAGES_DIR} --project-name ${PROJECT} --branch ${PRODUCTION_BRANCH} --commit-dirty=true`);
