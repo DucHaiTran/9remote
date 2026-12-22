@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "predev": "node scripts/patchIos15Regex.mjs; pkill -f 'workerd.*9remote' 2>/dev/null; true",
-    "dev": "next dev -H :: -p 2200",
+    "dev": "next dev -H :: -p 2201",
     "prebuild": "node scripts/patchIos15Regex.mjs",
     "build": "NODE_ENV=production next build --webpack",
     "build:static": "node ../scripts/buildWebStatic.mjs",

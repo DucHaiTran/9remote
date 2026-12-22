@@ -15,6 +15,7 @@
 import { execFileSync, execSync } from "child_process";
 import fs from "fs";
 import path from "path";
+import { constants as zlib, gzipSync } from "zlib";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,6 +30,8 @@ const SKIP_TOP = new Set([
   "test", "migrations", "durable-objects",
 ]);
 const SKIP_TOP_PREFIX = [".dev.vars", ".secrets-hash", ".env.development", "wrangler"];
+const GZIP_EXT = new Set([".js", ".css", ".html", ".txt", ".json", ".svg"]);
+const GZIP_MIN_BYTES = 1024;
 const SKIP_REL = new Set([path.join("app", "api")]);
 
 function shouldCopy(src) {
@@ -63,6 +66,18 @@ function installExternalDeps(depsDir) {
   fs.writeFileSync(path.join(depsDir, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
   console.log(`📦 Installing web deps into ${depsDir}...`);
   execSync(`npm install --legacy-peer-deps --no-audit --no-fund --cache "${path.join(depsDir, "npm-cache")}"`, { cwd: depsDir, stdio: "inherit" });
+}
+
+// A .gz beside each text file for the LAN port (host/lib/webStatic.js). Browsers offer brotli
+// only on https, so gzip is the encoding a plain-http LAN page can use.
+function gzipTextFiles(dir) {
+  for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !GZIP_EXT.has(path.extname(entry.name))) continue;
+    const file = path.join(entry.parentPath || entry.path, entry.name);
+    const body = fs.readFileSync(file);
+    if (body.length < GZIP_MIN_BYTES) continue;
+    fs.writeFileSync(`${file}.gz`, gzipSync(body, { level: zlib.Z_BEST_COMPRESSION }));
+  }
 }
 
 export function buildWebStatic({ depsDir } = {}) {
@@ -113,6 +128,7 @@ export function buildWebStatic({ depsDir } = {}) {
 
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
   fs.cpSync(path.join(mirrorDir, "out"), OUT_DIR, { recursive: true });
+  gzipTextFiles(OUT_DIR);
   console.log(`✅ Web static export complete: ${OUT_DIR}`);
   return OUT_DIR;
 }

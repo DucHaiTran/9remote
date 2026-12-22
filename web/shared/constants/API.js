@@ -13,6 +13,10 @@ export const DOCS_URL = "https://docs.9remote.cc/";
 // SERVER_PORT — the two runtimes share no module, only this number.
 export const AGENT_PORT = 2208;
 
+// Port that serves this app as files only, with no host API behind it. Mirrors WEB_STATIC_PORT
+// in host/lib/constants.js.
+export const WEB_STATIC_PORT = 2200;
+
 // The host on this machine, addressed directly. A local page talks to it
 // cross-origin rather than through a dev-server rewrite: proxying would reach the
 // host with a rewritten Host, which defeats its DNS-rebinding guard and exposes

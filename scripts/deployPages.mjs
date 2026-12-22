@@ -19,7 +19,7 @@ const PAGES_DIR = path.join(ROOT, "web", ".pagesBuild");
 const PROJECT = process.env.PAGES_PROJECT || "hai-9remote";
 const PRODUCTION_BRANCH = "main";
 
-// Mirrors the host's static fallback (host/index.js): prerendered file, then the closest
+// Mirrors the host's static fallback (host/lib/webStatic.js): prerendered file, then the closest
 // RSC payload or SPA shell. RSC answers must be text/x-component, or Next hard-reloads.
 const WORKER_SRC = `const RSC_TYPE = "text/x-component; charset=utf-8";
 
@@ -65,7 +65,8 @@ if (!process.argv.includes("--skip-build")) buildWebStatic();
 if (!fs.existsSync(OUT_DIR)) throw new Error(`Static export not found: ${OUT_DIR}`);
 
 fs.rmSync(PAGES_DIR, { recursive: true, force: true });
-fs.cpSync(OUT_DIR, PAGES_DIR, { recursive: true });
+// The .gz copies are for the host's LAN port; Cloudflare compresses on its own.
+fs.cpSync(OUT_DIR, PAGES_DIR, { recursive: true, filter: (src) => !src.endsWith(".gz") });
 fs.writeFileSync(path.join(PAGES_DIR, "_worker.js"), WORKER_SRC);
 
 if (!projectExists()) run(`npx wrangler pages project create ${PROJECT} --production-branch ${PRODUCTION_BRANCH} --force`);

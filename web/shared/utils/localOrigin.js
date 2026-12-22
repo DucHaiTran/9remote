@@ -3,7 +3,7 @@
 // get the lean local treatment (WS-direct carrier, no RTC/DO signaling).
 // SECURITY: this only picks the carrier; admission still requires the key TAIL
 // on every connection, and the host's loopback auto-approve stays 127.0.0.1-only.
-import { AGENT_PORT, LOCAL_HOST_ORIGIN, LOCAL_AGENT_ORIGIN } from "@/shared/constants/API";
+import { AGENT_PORT, WEB_STATIC_PORT, LOCAL_HOST_ORIGIN, LOCAL_AGENT_ORIGIN } from "@/shared/constants/API";
 
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
@@ -20,13 +20,18 @@ export function isSameMachine() {
   return isLoopbackOrigin() || !!window.__TAURI__;
 }
 
+/** Page came from the files-only web port: a static build, but no host API on its origin. */
+export function isStaticWebPort() {
+  return typeof window !== "undefined" && !window.__TAURI__ && window.location.port === String(WEB_STATIC_PORT);
+}
+
 /** Check if running inside host workspace (Tauri app, agent port, or static host build). */
 export function isHostEnvironment() {
   if (typeof window === "undefined") return false;
   return (
     !!window.__TAURI__ ||
     window.location.port === String(AGENT_PORT) ||
-    process.env.NEXT_PUBLIC_STATIC_EXPORT === "1" ||
+    (process.env.NEXT_PUBLIC_STATIC_EXPORT === "1" && !isStaticWebPort()) ||
     // Dev escape hatch for hot-reload work on host-env UI (tab/data are proxied
     // to a local host by next.config rewrites). No build pipeline sets this.
     // NEXT_PUBLIC_DEV_AGENT is the legacy spelling, kept so old shells still work.

@@ -1,5 +1,5 @@
 // The crypto the connect path needs, on pages without WebCrypto. A plain-http LAN origin
-// (the Next dev server, http://<lan-ip>:2200) has no `crypto.subtle`, which used to make
+// (the static web port, http://<lan-ip>:2200) has no `crypto.subtle`, which used to make
 // every check below fail closed — another host's key could not be verified, so it could
 // not be reached at all. These do the SAME operations in audited pure-JS (@noble) instead;
 // nothing is skipped or loosened. WebCrypto is still used whenever the page has it.

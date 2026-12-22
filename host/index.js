@@ -7,12 +7,13 @@ import "./lib/agentEnvGuard.js";
 import { createServer, request as httpRequest } from "http";
 import { execFile, execSync, spawn } from "child_process";
 import { readFileSync, existsSync, statSync } from "fs";
-import { join, extname, sep } from "path";
+import { join, extname } from "path";
 import { fileURLToPath, parse } from "url";
 import chalk from "chalk";
 
 import { createRouter, jsonOk, jsonErr } from "./lib/router.js";
-import { STEP, browserFetch, PERMISSION_POLL_MS, NPM_REGISTRY_URL, hideDockIcon, MCP } from "./lib/constants.js";
+import { STEP, browserFetch, PERMISSION_POLL_MS, NPM_REGISTRY_URL, hideDockIcon, MCP, WEB_STATIC_PORT } from "./lib/constants.js";
+import { MIME_TYPES, cacheControlFor, hasDotDot, hasWebExport, resolveWebFile, startWebStaticServer } from "./lib/webStatic.js";
 import { initLogger, createLogger } from "./lib/logger.js";
 
 hideDockIcon();
@@ -69,26 +70,6 @@ const WEB_DIST = [
   join(__dirname, "..", "web", "out"),
 ].find((d) => existsSync(d)) || UI_DIST;
 
-const MIME_TYPES = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8",
-  ".mjs": "application/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".ico": "image/x-icon",
-  ".woff2": "font/woff2",
-  ".woff": "font/woff",
-  ".ttf": "font/ttf",
-  ".json": "application/json; charset=utf-8",
-  ".txt": "text/x-component; charset=utf-8",
-  ".webmanifest": "application/manifest+json",
-};
-
 // ── Static / Dev helpers ─────────────────────────────────────────
 
 function proxyToVite(req, res, fallbackFn) {
@@ -117,18 +98,28 @@ function serveStatic(res, filePath, { frameable = false } = {}) {
     // The sites host is the exception: its shell is framed by the app on
     // purpose, and it holds no credential of its own to be framed for.
     if (ext === ".html" && !frameable) res.setHeader("X-Frame-Options", "SAMEORIGIN");
-    // Hashed build assets are immutable; everything else (HTML, RSC .txt) must
-    // revalidate or a stale bundle keeps running after an agent update.
-    const immutable = filePath.includes(`${sep}_next${sep}static${sep}`);
     // A caller that already decided this file's caching (the sites host) keeps it.
     if (!res.hasHeader("Cache-Control")) {
-      res.setHeader("Cache-Control", immutable ? "public, max-age=31536000, immutable" : "no-cache");
+      res.setHeader("Cache-Control", cacheControlFor(filePath));
     }
     res.writeHead(200);
     res.end(readFileSync(filePath));
     return true;
   } catch {
     return false;
+  }
+}
+
+// The built web app on its own LAN port. Optional: a taken port or a checkout without a web
+// build must not stop the host. NREMOTE_WEB_PORT moves it, 0 turns it off.
+async function startWebStatic() {
+  const webPort = Number(process.env.NREMOTE_WEB_PORT ?? WEB_STATIC_PORT);
+  if (!webPort || !hasWebExport(WEB_DIST)) return;
+  try {
+    await startWebStaticServer({ root: WEB_DIST, port: webPort });
+    logger.info(`static web on port ${webPort}`);
+  } catch (err) {
+    logger.warn(`static web port ${webPort} not started: ${err?.message || err}`);
   }
 }
 
@@ -375,9 +366,8 @@ export async function startServer() {
     }
 
     const cleanPath = pathname.replace(/^\//, "");
-    // Literal dot-dot segments escape the dist roots via join(); browsers
-    // normalize them away, so only a raw socket sends them — reject outright.
-    if (cleanPath.split(/[\\/]/).includes("..")) { jsonErr(res, 400, "Bad request"); return; }
+    // Browsers normalize dot-dot away, so only a raw socket sends it — reject outright.
+    if (hasDotDot(cleanPath)) { jsonErr(res, 400, "Bad request"); return; }
 
     // ── 1. Serve any direct static asset in WEB_DIST (icons, agents, _next, etc.) ──
     if (existsSync(WEB_DIST) && cleanPath) {
@@ -398,36 +388,8 @@ export async function startServer() {
       pathname.startsWith("/login/");
 
     if (isWebWorkspace && existsSync(WEB_DIST)) {
-      // Direct file match in WEB_DIST (e.g. /_next/static/chunks/...)
-      const directWebPath = join(WEB_DIST, cleanPath);
-      if (serveStatic(res, directWebPath)) return;
-
-      // Try .html extension
-      if (serveStatic(res, `${directWebPath}.html`)) return;
-
-      // Try index.html in subfolder
-      if (serveStatic(res, join(directWebPath, "index.html"))) return;
-
-      // RSC payload for a path with no prerendered .txt (dynamic terminal ids):
-      // answer with the closest prerendered flight payload, never HTML — an HTML
-      // answer here makes the client router hard-reload the page (kills the WS).
-      const isRsc = req.headers.rsc === "1" || cleanPath.endsWith(".txt");
-      if (isRsc) {
-        if (cleanPath.startsWith("workspace/terminal/") && serveStatic(res, join(WEB_DIST, "workspace", "terminal", "default.txt"))) return;
-        if (serveStatic(res, join(WEB_DIST, "workspace.txt"))) return;
-      }
-
-      // SPA fallback for workspace
-      if (pathname.startsWith("/workspace")) {
-        if (serveStatic(res, join(WEB_DIST, "workspace.html"))) return;
-        if (serveStatic(res, join(WEB_DIST, "workspace", "index.html"))) return;
-      }
-
-      // SPA fallback for login
-      if (pathname.startsWith("/login")) {
-        if (serveStatic(res, join(WEB_DIST, "login.html"))) return;
-        if (serveStatic(res, join(WEB_DIST, "login", "index.html"))) return;
-      }
+      const webFile = resolveWebFile(WEB_DIST, pathname, { isRsc: req.headers.rsc === "1" });
+      if (webFile && serveStatic(res, webFile)) return;
 
       jsonErr(res, 404, "Not found");
       return;
@@ -493,6 +455,7 @@ export async function startServer() {
     checkForUpdate(version);
     setInterval(() => checkForUpdate(version), UPDATE.checkIntervalMs);
     setConnectCheckHandler(() => checkForUpdateOnConnect(version));
+    startWebStatic();
   });
 
   // Graceful shutdown

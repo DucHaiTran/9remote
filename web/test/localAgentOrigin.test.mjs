@@ -105,6 +105,20 @@ test("isHostEnvironment returns false on remote origin", () => {
   assert.equal(isHostEnvironment(), false);
 });
 
+// The static LAN port runs the same build as :2208 but has no host API on its origin.
+test("a static export is the host environment except on the files-only port", () => {
+  process.env.NEXT_PUBLIC_STATIC_EXPORT = "1";
+  at("http://192.168.1.50:2200/workspace");
+  assert.equal(isHostEnvironment(), false);
+  at("http://127.0.0.1:2200/workspace");
+  assert.equal(isHostEnvironment(), false);
+  at("http://192.168.1.50:2208/workspace");
+  assert.equal(isHostEnvironment(), true);
+  at("https://example.pages.dev/workspace");
+  assert.equal(isHostEnvironment(), true);
+  delete process.env.NEXT_PUBLIC_STATIC_EXPORT;
+});
+
 delete global.window;
 
 test("isSameMachine returns false when window is undefined", () => {

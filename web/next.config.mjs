@@ -113,7 +113,7 @@ const nextConfig = {
       ].join(" "),
       // PDFs and HTML previews render from blob: URLs; the sites host holds the
       // browsed local servers, framed by the site browser.
-      "frame-src 'self' blob: https://*.9remote.cc http://sites.localhost:2200",
+      "frame-src 'self' blob: https://*.9remote.cc http://sites.localhost:2201",
       "worker-src 'self' blob:",
       "object-src 'none'",
       "base-uri 'self'",
@@ -140,7 +140,7 @@ const nextConfig = {
       { key: "Cache-Control", value: "no-store" },
       { key: "Origin-Agent-Cluster", value: "?1" },
       { key: "Service-Worker-Allowed", value: "/" },
-      { key: "Content-Security-Policy", value: "frame-ancestors 'self' http://localhost:2200" }
+      { key: "Content-Security-Policy", value: "frame-ancestors 'self' http://localhost:2201" }
     ];
 
     return [

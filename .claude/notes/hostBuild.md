@@ -9,9 +9,11 @@ node scripts/buildWebStatic.mjs                 # web deps from the npm workspac
 node scripts/buildWebStatic.mjs --deps <dir>    # web deps installed in <dir>, built in <dir>/mirror
 ```
 Then restart the server. Rebuild after every change in `web/`.
+
+The host also serves the same export, files only, on port **2200** for the LAN/Tailscale (`host/lib/webStatic.js`; `NREMOTE_WEB_PORT` moves it, `0` turns it off). No API or socket lives there. Next dev uses **2201**. To run that port without the host: `node host/webStaticServer.js --root web/out`.
 - `--deps <dir>` keeps the ~2 GB of web deps (+ npm cache + `.next` cache) out of the repo, e.g. on another drive (`--deps E:\03.Deps\9remote-web-build`). First run installs them, versions pinned to the root `package-lock.json`.
 - **Windows: never link external deps in with junctions/symlinks** (`web/node_modules` → other drive). Windows can refuse to traverse them ("The path cannot be traversed because it contains an untrusted mount point", Node error `UNKNOWN -4094`). `--deps` needs no links: the mirror sits next to `<dir>/node_modules`.
-- Windows: `npm run web:dev` / `predev` use `;` and `pkill` (POSIX only); run `npx next dev -H :: -p 2200` from `web/` instead.
+- Windows: `npm run web:dev` / `predev` use `;` and `pkill` (POSIX only); run `npx next dev -H :: -p 2201` from `web/` instead.
 
 ## Applying host code changes (no hot reload)
 A running host loads its code once at start (`nodemon` only in `host:dev*`; tray/autostart/`9remote` run plain `node`). Restart only what the change touches:
