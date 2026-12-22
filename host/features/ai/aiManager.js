@@ -32,7 +32,7 @@ export class AiManager {
     }
   }
 
-  createSession(sessionId, engine, cwd, options = {}) {
+  createSession(sessionId, engine, cwd, options = {}, restored = null) {
     const validEngines = Object.values(AI_ENGINES);
     if (!validEngines.includes(engine)) {
       throw new Error(`Invalid AI engine: ${engine}. Supported: ${validEngines.join(", ")}`);
@@ -52,6 +52,7 @@ export class AiManager {
       engine,
       cwd,
       options,
+      restored,
       onEvent: (sId, event, data, seq, epoch) => this.broadcastEvent(sId, event, data, seq, epoch)
     });
 

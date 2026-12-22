@@ -4,6 +4,8 @@ import spawn from "cross-spawn"; // Windows: exec npm .cmd shims the doctor comm
 import { AI_ENGINES, AI_TURN_IDLE_TIMEOUT_MS, AI_ASYNC_IDLE_TIMEOUT_MS, AI_DOCTOR_TIMEOUT_MS, AI_PERSIST_DEBOUNCE_MS, AI_PERSIST_STREAM_MS, AI_MAX_EVENTS, AI_MAX_TOOL_OUTPUT, AI_TASK_RECORDS_BYTES, IDLE_KILL_ENGINES, AI_IDLE_KILL_MS, AI_VETO_MAX_MS } from "./constants.js";
 import { getExtendedEnv } from "./adapters/env.js";
 import { recoverBundleFromTranscript } from "./transcript.js";
+import { capEvent, capLog, eventAnchor, missedEvents, renumber, stableJson } from "./aiEventLog.js";
+import { transcriptReader } from "./transcriptReader.js";
 import { readNewAttachments } from "./claudeTranscript.js";
 import { createReplayOverlapFilter } from "./claudeReplayOverlap.js";
 import { readThreadGoal } from "./goal.js";
@@ -21,14 +23,6 @@ import { PATHS } from "../../lib/constants.js";
 import { createLogger } from "../../lib/logger.js";
 
 const logger = createLogger("ai");
-
-// Order-insensitive JSON for the adopt guard below — a transcript rebuild can re-key
-// objects whose content is identical, and a false "changed" reset every reader for nothing.
-const stableJson = (v) => {
-  if (v === null || typeof v !== "object") return JSON.stringify(v) ?? "null";
-  if (Array.isArray(v)) return `[${v.map(stableJson).join(",")}]`;
-  return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableJson(v[k])}`).join(",")}}`;
-};
 
 // eslint-disable-next-line no-control-regex
 const ANSI_RE = /\[[0-9;]*m/g;
@@ -128,89 +122,30 @@ const LIVE_ONLY_CLI_TYPES = new Set([
 // Client-supplied resume id: no leading "-" (argv would read it as a flag), no path or whitespace — rejected before it reaches the CLI.
 const RESUME_ID_RE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/;
 
+// The conversation a session binds to: its snapshot's, else the one asked for.
+function boundConversation(snap, options) {
+  // cliSessionId is client-supplied and becomes CLI argv, so it is validated like `resume` — a leading "-" would be read as a flag.
+  const requestedId = typeof options.cliSessionId === "string" && RESUME_ID_RE.test(options.cliSessionId)
+    ? options.cliSessionId
+    : null;
+  return snap?.threadId || snap?.cliSessionId || requestedId || options.threadId || options.sessionId || null;
+}
+
+/** The stored log of the conversation a new session will bind to, read off the main thread; null leaves it to the constructor. */
+export async function prepareRestore(sessionId, engine, cwd, options = {}) {
+  if (engine !== AI_ENGINES.CLAUDE) return null;
+  const id = boundConversation(loadSessionSnapshot(sessionId, engine), options);
+  if (!id) return null;
+  const bundle = await transcriptReader.bundle({ cwd, id });
+  return bundle ? { id, ...bundle } : null;
+}
+
 // Human labels adapters default metadata.model to — never valid model ids (see emitNormalized).
 const MODEL_LABELS = new Set(["codex default", "opencode default"]);
-
-// Cap what ONE event contributes — a replay window is one wire frame, so a single unbounded payload costs the client its history. Copy-on-write so per-token deltas allocate nothing.
-function capDeep(value) {
-  if (typeof value === "string") {
-    return value.length > AI_MAX_TOOL_OUTPUT ? `${value.slice(0, AI_MAX_TOOL_OUTPUT)}\n… [truncated]` : value;
-  }
-  if (Array.isArray(value)) {
-    let changed = false;
-    const out = value.map((v) => {
-      const next = capDeep(v);
-      if (next !== v) changed = true;
-      return next;
-    });
-    return changed ? out : value;
-  }
-  if (value && typeof value === "object") {
-    let changed = false;
-    const out = {};
-    for (const k of Object.keys(value)) {
-      const next = capDeep(value[k]);
-      if (next !== value[k]) changed = true;
-      out[k] = next;
-    }
-    return changed ? out : value;
-  }
-  return value;
-}
-
-// Drop `rendered` and `attachment.snippet`: the pane never reads them and together they were 30% of a real log.
-function slimAttachment(record) {
-  if (!record?.attachment) return record;
-  // A hook's command/stdout feeds the model, not the reader: live it is ~3.7KB where a
-  // transcript rebuild keeps ~160B, and a tool-heavy turn crowded its own answer out of
-  // the replay window. SessionStart's content is the one hook a pane draws.
-  const att = record.attachment;
-  if (att.type === "hook_success" && att.hookEvent !== "SessionStart") {
-    const { command, stdout, stderr, content, ...rest } = att;
-    record = { ...record, attachment: rest };
-  }
-  if (record.rendered === undefined && record.attachment.snippet === undefined) return record;
-  const { rendered, attachment, ...rest } = record;
-  if (attachment.snippet === undefined) return { ...rest, attachment };
-  const { snippet, ...body } = attachment;
-  return { ...rest, attachment: body };
-}
-
-// The one door every event takes into the log, so snapshot-loaded events are capped too; the skip list is a perf guard only.
-function capEvent(event, data) {
-  if (!data) return data;
-  // Metadata the client renders as-is; nothing in it is a payload worth truncating.
-  if (event === "init" || event === "options_changed" || event === "stats") return data;
-  if (event === "cli_event" && data.type === "attachment") {
-    const record = slimAttachment(data.record);
-    return record === data.record ? data : { ...data, record };
-  }
-  return capDeep(data);
-}
 
 // The client's own skip wording, so both doors read the same to the CLI.
 const SKIP_BEHAVIOR = "deny";
 const SKIP_MESSAGE = "User skipped this request";
-
-// Snapshot seqs can repeat or run backwards; the client's scroll-up stops at the first one, so renumber on load.
-function renumber(events) {
-  return (events || []).map((ev, i) => {
-    if (ev.seq === i + 1) return ev;
-    const next = { ...ev, seq: i + 1 };
-    // A merged stream record's run position indexes the numbering that just ended —
-    // unknown now, so force the client's overlap check to treat it as straddling.
-    if (next._fromSeq != null) next._fromSeq = 0;
-    return next;
-  });
-}
-
-// Idempotent cap over snapshot-loaded events whose payloads predate capEvent.
-function capLog(events) {
-  return (events || []).map((ev) => {
-    const data = capEvent(ev.event, ev.data);
-    return data === ev.data ? ev : { ...ev, data };
-  });
-}
 
 // The only cli_event subtypes the CLI never writes to its own transcript — carried across rebuilds or the task strip is lost.
 export const CARRIED_CLI_SUBTYPES = new Set([
@@ -304,7 +239,7 @@ const kvKey = (id) => `ai:${id}`;
 let queueIdSeq = 0;
 
 export class AiSession {
-  constructor({ id, engine, cwd, options = {}, onEvent }) {
+  constructor({ id, engine, cwd, options = {}, onEvent, restored = null }) {
     this.id = id;
     this.engine = engine;
     this.cwd = cwd || process.cwd();
@@ -338,11 +273,7 @@ export class AiSession {
     // Line numbers belong to a process; null (legacy snapshot) makes the first adopt replay the turn whole.
     this.consumedEpoch = snap?.consumedEpoch ?? null;
     this.ready = null;
-    // cliSessionId is client-supplied and becomes CLI argv, so it is validated like `resume` — a leading "-" would be read as a flag.
-    const requestedId = typeof options.cliSessionId === "string" && RESUME_ID_RE.test(options.cliSessionId)
-      ? options.cliSessionId
-      : null;
-    const bindId = snap?.threadId || snap?.cliSessionId || requestedId || options.threadId || options.sessionId || null;
+    const bindId = boundConversation(snap, options);
     this.threadId = engine === AI_ENGINES.CODEX ? bindId : null;
     this.cliSessionId = engine === AI_ENGINES.CODEX ? null : bindId;
     // Rebuilt from the CLI's own store below — the snapshot no longer carries the log.
@@ -351,8 +282,10 @@ export class AiSession {
     // they look at the same file, and reading it twice parsed the same records twice.
     let restoredState = null;
     if (bindId) {
-      const rebuilt = this._rebuildFromStore(bindId);
+      const rebuilt = restored?.id === bindId ? restored : this._rebuildFromStore(bindId);
       restoredState = rebuilt.state;
+      // What the transcript held at that very read: blocks written later must still replay (see _replay).
+      this.restoredBlocks = rebuilt.blocks || null;
       if (rebuilt.events) this.history = mergeCarried(cliEventsOf(this.history), rebuilt.events);
       // Only then does the log already hold what an adopt replays (see _replay).
       this.rebuiltFromStore = Boolean(rebuilt.events);
@@ -660,8 +593,9 @@ export class AiSession {
     if (fetch.missed > 0) this._fillGap(fetch.missed);
     // Lines the transcript rebuild already holds would draw the same answer twice.
     const overlap = this.engine === AI_ENGINES.CLAUDE && this.adopted && this.rebuiltFromStore && fetch.lines?.length
-      ? createReplayOverlapFilter(this.cliSessionId, this.adapter)
+      ? createReplayOverlapFilter(this.cliSessionId, this.adapter, this.restoredBlocks)
       : null;
+    this.restoredBlocks = null;
     // commit() decodes on the way in, so callers need not know live string vs fetched b64 record.
     fetch.commit?.((line) => { if (!overlap?.(line)) this.adapter.feed(line); });
     // The watermark is honest only after release() fed the held lines; the epoch marks which process numbered them.
@@ -691,27 +625,30 @@ export class AiSession {
   refreshFromStore() {
     if (!this.cliSessionId) return false;
     const { events: log } = this._rebuildFromStore(this.cliSessionId);
-    if (!log) return false;
-    // The transcript lags or compacted below memory — a read keeps the newer live log.
-    if (log.length <= this.history.length) return false;
-    const sig = (ev) => stableJson(ev?.data);
-    if (!this.history.length) {
-      for (const ev of log) this.history.push({ ...ev, seq: ++this.seqCounter, timestamp: ev.timestamp || Date.now() });
-      this.flushSaveSnapshot();
-      return true;
-    }
-    // Anchor: memory's last event must exist in the rebuilt log; past it, the tail is what live missed.
-    const anchor = this.history[this.history.length - 1];
-    const anchorSig = sig(anchor);
-    let p = -1;
-    for (let i = log.length - 1; i >= 0; i--) {
-      if (log[i].event === anchor.event && (log[i].data === anchor.data || sig(log[i]) === anchorSig)) { p = i; break; }
-    }
-    if (p < 0) return false; // structural drift — a reload flow owns replacing the log
-    const extra = log.slice(p + 1);
+    return this._appendMissed(missedEvents(log, this.history.length, eventAnchor(this.history.at(-1))));
+  }
+
+  // The same reconcile with the transcript read off the main thread: parsing a hundreds-of-megabytes
+  // file here froze every socket for seconds, and clients took the silence for a dead host.
+  async catchUpFromStore() {
+    if (this.engine !== AI_ENGINES.CLAUDE) return this.refreshFromStore();
+    const id = this.cliSessionId;
+    if (!id) return false;
+    const epoch = this.logEpoch;
+    const last = this.history.at(-1);
+    const extra = await transcriptReader.missedEvents({
+      cwd: this.cwd, id, have: this.history.length, anchor: eventAnchor(last)
+    });
+    // Anything that moved the log meanwhile makes the answer describe another log.
+    if (this.destroyed || this.cliSessionId !== id || this.logEpoch !== epoch || this.history.at(-1) !== last) return false;
+    return this._appendMissed(extra);
+  }
+
+  _appendMissed(extra) {
+    if (!extra?.length) return false; // _fillGap reads true as "the missed events are on the log"
     for (const ev of extra) this.history.push({ ...ev, seq: ++this.seqCounter, timestamp: ev.timestamp || Date.now() });
-    if (extra.length) this.flushSaveSnapshot();
-    return extra.length > 0; // _fillGap reads this as "the missed events are on the log"
+    this.flushSaveSnapshot();
+    return true;
   }
 
   // A rewind shortened the CLI's own store; rebuild + reset or clients keep rendering the discarded turns.
@@ -1507,7 +1444,7 @@ export class AiSession {
     });
     await this.ready;
 
-    this.refreshFromStore();
+    await this.catchUpFromStore();
     this.emitNormalized("stopped", {});
     this._saveKvState(false);
     this.flushSaveSnapshot();

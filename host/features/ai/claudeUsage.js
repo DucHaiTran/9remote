@@ -183,6 +183,11 @@ export function conversationUsage(cliSessionId) {
   const file = findTranscript(cliSessionId);
   if (!file) return null;
   const { records, live } = liveTranscript(file);
+  return usageAnswerOf(records, live);
+}
+
+/** The same answer from an already-parsed transcript. */
+export function usageAnswerOf(records, live) {
   const { prompts, codeMode, calibrated } = usageFromRecords(records, live);
   return { prompts, totals: totalsOf(prompts), codeMode, calibrated };
 }

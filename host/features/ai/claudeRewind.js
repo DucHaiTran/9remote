@@ -47,12 +47,15 @@ export { findTranscript, transcriptCodeMode };
 export function listRewindPoints(cliSessionId) {
   const file = findTranscript(cliSessionId);
   if (!file) return [];
-  const { lines, live } = liveTranscript(file);
+  const { records, live } = liveTranscript(file);
+  return rewindPointsOf(records, live);
+}
+
+/** The rewind points of an already-parsed transcript. */
+export function rewindPointsOf(records, live) {
   const points = [];
-  for (const line of lines) {
-    let record;
-    try { record = JSON.parse(line); } catch { continue; }
-    if (!record.uuid || !isTypedTurn(record)) continue;
+  for (const record of records) {
+    if (!record?.uuid || !isTypedTurn(record)) continue;
     if (live && !live.has(record.uuid)) continue;
     points.push({
       messageId: record.uuid,

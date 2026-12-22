@@ -98,6 +98,19 @@ async function buildDaemon() {
   console.log(`✅ Daemon → host/dist/ptyDaemon.cjs (${(fs.statSync(outfile).size / 1024).toFixed(1)} KB)`);
 }
 
+async function buildTranscriptWorker() {
+  console.log("\n📦 Bundling transcript worker...");
+  const outfile = path.join(DIST_DIR, "transcriptWorker.cjs");
+  ensureDir(path.dirname(outfile));
+  await esbuild.build({
+    ...baseConfig,
+    entryPoints: [path.join(SERVER_DIR, "features/ai/transcriptWorker.js")],
+    outfile,
+    external: ["node-pty", "sharp", "@hurdlegroup/robotjs", "node-datachannel", "node-screenshots", "koffi", "fsevents", "@julusian/jpeg-turbo"],
+  });
+  console.log(`✅ Transcript worker → host/dist/transcriptWorker.cjs (${(fs.statSync(outfile).size / 1024).toFixed(1)} KB)`);
+}
+
 async function buildInstall() {
   console.log("\n📦 Bundling postinstall...");
   const outfile = path.join(DIST_DIR, "install.cjs");
@@ -192,6 +205,7 @@ async function build() {
   await buildCli();
   await buildServer();
   await buildDaemon();
+  await buildTranscriptWorker();
   await buildInstall();
   copyAssets();
   copyDesktopBridge();

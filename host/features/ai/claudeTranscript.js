@@ -40,7 +40,7 @@ function slimAttachmentRecord(record) {
   return { attachment };
 }
 
-function findTranscript(cwd, cliSessionId) {
+export function findTranscriptIn(cwd, cliSessionId) {
   const projectsDir = path.join(os.homedir(), ".claude", "projects");
   const safeCwd = String(cwd).replace(/[/\\:]/g, "-");
   let p = path.join(projectsDir, safeCwd, `${cliSessionId}.jsonl`);
@@ -106,7 +106,7 @@ export function readTranscript(file) {
 }
 
 // A rewind only moves the leafUuid pointer and leaves dropped turns in the file, and the live branch can be non-contiguous — so keep the parentUuid chain, never a line range.
-function liveTurns(records, leafOverride = null) {
+export function liveTurns(records, leafOverride = null) {
   let leaf = leafOverride;
   // leafOverride: the CLI answers a rewind ~50ms before it flushes the new last-prompt — read as-if-written in that window.
   let lastPointer = -1;
@@ -161,7 +161,7 @@ const TRANSCRIPT_CACHE_MAX = 4;
 const transcriptCache = new Map();
 
 /** The file's cache identity, or null when it cannot be read. */
-function transcriptKey(file) {
+export function transcriptKey(file) {
   try {
     const stat = fs.statSync(file);
     return `${stat.size}\u0000${stat.mtimeMs}`;
@@ -204,7 +204,7 @@ export function recoverFromClaudeTranscript(cwd, cliSessionId, startSeq = 1, lea
 export function recoverClaudeBundle(cwd, cliSessionId, { startSeq = 1, leafOverride = null } = {}) {
   if (!cwd || !cliSessionId) return null;
   if (!CLAUDE_SESSION_ID_RE.test(cliSessionId)) return null;
-  const resolved = findTranscript(cwd, cliSessionId);
+  const resolved = findTranscriptIn(cwd, cliSessionId);
   if (!resolved) return null;
 
   // A rewind is rewriting this very file as it asks; the caller needs what is on disk
@@ -231,8 +231,7 @@ export function recoverClaudeBundle(cwd, cliSessionId, { startSeq = 1, leafOverr
   return bundle;
 }
 
-function buildBundle(resolved, records, leafOverride, startSeq) {
-  const live = liveTurns(records, leafOverride);
+export function buildBundle(resolved, records, leafOverride, startSeq, live = liveTurns(records, leafOverride)) {
   const events = buildClaudeEvents(resolved, records, live, startSeq);
   const state = readClaudeSessionStateFromRecords(records);
   return events ? { events, state } : { events: null, state };
@@ -485,7 +484,7 @@ export function readClaudeSessionStateFromRecords(records) {
 export function readClaudeSessionState(cwd, cliSessionId) {
   if (!cwd || !cliSessionId) return null;
   if (!CLAUDE_SESSION_ID_RE.test(cliSessionId)) return null;
-  const file = findTranscript(cwd, cliSessionId);
+  const file = findTranscriptIn(cwd, cliSessionId);
   if (!file) return null;
 
   let raw;
@@ -508,7 +507,7 @@ export function readClaudeSessionState(cwd, cliSessionId) {
 export function readNewAttachments(cwd, cliSessionId, offset = 0) {
   const nothing = { records: [], offset: offset || 0 };
   if (!cwd || !cliSessionId || !CLAUDE_SESSION_ID_RE.test(cliSessionId)) return nothing;
-  const file = findTranscript(cwd, cliSessionId);
+  const file = findTranscriptIn(cwd, cliSessionId);
   if (!file) return nothing;
 
   let fd;

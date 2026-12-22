@@ -212,7 +212,7 @@ test("an agent restart that loses a conversation drops the refused resume id", (
 test("every payload-bearing event is capped before it enters the re-serialized log", () => {
   const SESSION = fs.readFileSync(path.join(root, "host/features/ai/aiSession.js"), "utf8");
   assert.match(SESSION, /data = capEvent\(event, data\);/);
-  assert.match(SESSION, /function capEvent\(event, data\)/);
+  assert.match(fs.readFileSync(path.join(root, "host/features/ai/aiEventLog.js"), "utf8"), /export function capEvent\(event, data\)/);
   // The rebuild caps what it adopts — one read of the store serves both readers, so the
   // events arrive under the bundle rather than a bare `recovered` array.
   assert.match(SESSION, /capLog\(bundle\.events\)/);
@@ -260,7 +260,7 @@ test("the daemon never imports outside its own folder", () => {
 test("two mounts of one chat cannot build it twice", () => {
   assert.match(SOCKET, /const creating = new Map\(\)/);
   assert.match(SOCKET, /if \(creating\.has\(sessionId\)\) \{/);
-  assert.match(SOCKET, /creating\.set\(sessionId, \{ session, done: new Promise/);
+  assert.match(SOCKET, /creating\.set\(sessionId, \{ done: new Promise/);
   assert.match(SOCKET, /\} finally \{\s*creating\.delete\(sessionId\);/);
   assert.match(SOCKET, /await creating\.get\(sessionId\)\.done;/);
 });
@@ -280,7 +280,7 @@ test("session.restart resets running state and unbinds adapter before stop", () 
   assert.match(SESSION, /async restart\(\) \{/);
   assert.match(SESSION, /this\.adapter = null;/);
   assert.match(SESSION, /this\.isTurnRunning = false;/);
-  assert.match(SESSION, /this\.refreshFromStore\(\);/);
+  assert.match(SESSION, /await this\.catchUpFromStore\(\);/);
   assert.match(SOCKET, /socket\.on\(AI_SOCKET_EVENTS\.RESTART/);
 });
 

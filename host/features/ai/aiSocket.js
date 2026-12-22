@@ -6,23 +6,25 @@ import { listSkills } from "./skills.js";
 import { listMcpServers } from "./mcp.js";
 import { listPathIndex, searchPathCandidates } from "./files.js";
 import { listModelOptionsFor, listOpencodeModelOptions, listOpencodeModelOptionsFromServer, listAllOpencodeModelOptions, resolveDefaultModel, resolveDefaultEffort } from "./models.js";
-import { runEngineDoctor, CARRIED_CLI_SUBTYPES } from "./aiSession.js";
+import { runEngineDoctor, prepareRestore, CARRIED_CLI_SUBTYPES } from "./aiSession.js";
 import { EVENT_TO_STATE, restatesOverGate } from "./aiStatus.js";
 import { broadcastAiStatus, listSessionRoots } from "../terminal/terminalSocket.js";
 import { getConversation, getSessionAgent, setConversationId, getStatus, touchWorking, requestAutoName } from "../terminal/statusManager.js";
 import { engineFromAgent } from "../terminal/conversationModes.js";
 import { SESSION_ID_RE } from "../terminal/agentCatalog.js";
 import { replayWindow, eventsSince } from "./aiEventSlice.js";
-import { AI_REPLAY_BYTES, AI_SINCE_MAX_BYTES, AI_ENGINES, AI_MODEL_CACHE_TTL_MS, AI_DOOR_REFRESH_COALESCE_MS } from "./constants.js";
+import { AI_REPLAY_BYTES, AI_SINCE_MAX_BYTES, AI_ENGINES, AI_MODEL_CACHE_TTL_MS, AI_DOOR_REFRESH_COALESCE_MS, AI_DOOR_REFRESH_WAIT_MS } from "./constants.js";
 import { rewindSupport, unsupportedReason, resolveRewindTarget } from "./rewind.js";
 import { listRewindPoints, rewindable, previewRewind, applyRewind } from "./opencodeRewind.js";
 import * as claudeRewind from "./claudeRewind.js";
 import { transcriptCodeMode } from "./claudeSessionFile.js";
 import * as codexRewind from "./codexRewind.js";
-import { conversationUsage, compareModes } from "./claudeUsage.js";
+import { transcriptReader } from "./transcriptReader.js";
 import { isRepeatPrompt, releasePrompt, forgetSession } from "./promptDedupe.js";
 
 const logger = createLogger("ai");
+
+const readFailed = (err) => { logger.warn(`[ai] transcript read failed: ${err.message}`); return null; };
 
 // The terminal's live cwd beats the client's copy — a chat must land where its terminal stands.
 function liveTerminalCwd(sessionId) {
@@ -168,14 +170,48 @@ function mirrorAiStatus(manager, sessionId, event, data, engine) {
   broadcastAiStatus?.(sessionId, state, engine, data);
 }
 
+// true when the promise settled in time.
+function settledWithin(promise, ms) {
+  let timer;
+  return Promise.race([
+    promise.then(() => true),
+    new Promise((resolve) => { timer = setTimeout(() => resolve(false), ms); })
+  ]).finally(() => clearTimeout(timer));
+}
+
+// The ack left before the catch-up landed. One event past the client's watermark is enough:
+// it sees the hole and fetches the range (aiSince). `replay` keeps the status mirror out of it.
+function announceLate(session) {
+  if (session.lateAnnounced) return;
+  session.lateAnnounced = true;
+  session.doorRefresh.then((added) => {
+    session.lateAnnounced = false;
+    const last = session.history.at(-1);
+    if (added && last) session.onEvent?.(session.id, last.event, { ...last.data, replay: true }, last.seq);
+  });
+}
+
+// Creates a session with its stored log already read off the main thread.
+async function createRestored(manager, sessionId, engine, cwd, options) {
+  const restored = options.mock ? null : await prepareRestore(sessionId, engine, cwd, options).catch((err) => {
+    logger.warn(`[ai] transcript restore failed: ${sessionId} ${err.message}`);
+    return null;
+  });
+  return manager.createSession(sessionId, engine, cwd, options, restored);
+}
+
 // Ack order: rebuild from the CLI transcript first, then metadata into the surviving log — reversed, F5 loses restored turns or the catalog.
 async function doorSession(session, engine = session.engine) {
   // Live events since the last rebuild are already in the log — only a stale one needs it.
   const now = Date.now();
-  if (now - (session.lastDoorRefreshAt || 0) >= AI_DOOR_REFRESH_COALESCE_MS) {
+  if (!session.doorRefresh && now - (session.lastDoorRefreshAt || 0) >= AI_DOOR_REFRESH_COALESCE_MS) {
     session.lastDoorRefreshAt = now;
-    session.refreshFromStore();
+    session.doorRefresh = session.catchUpFromStore()
+      .catch((err) => { logger.warn(`[ai] transcript catch-up failed: ${session.id} ${err.message}`); return false; })
+      .finally(() => { session.doorRefresh = null; });
   }
+  // A client stops waiting for its create long before a huge transcript is parsed: answer from memory then.
+  if (session.doorRefresh && !await settledWithin(session.doorRefresh, AI_DOOR_REFRESH_WAIT_MS)) announceLate(session);
   return { ...await emitConnectMetadata(session, engine), session: publicSession(session) };
 }
 
@@ -361,9 +397,10 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
       }
       // A create in flight owns this id — wait for it rather than spawn a second CLI.
       if (creating.has(sessionId)) {
-        const { session, done } = creating.get(sessionId);
         logger.info(`[ai] create → waiting on in-flight create`);
-        await done;
+        await creating.get(sessionId).done;
+        const session = manager.getSession(sessionId);
+        if (!session) throw new Error("The chat could not be created.");
         logger.info(`[ai] create → in-flight create done (${Date.now() - recvAt}ms)`);
         return cb?.({
           ok: true,
@@ -383,10 +420,11 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
         defaultModel: defaultModelFor(engine),
         defaultEffort: defaultEffortFor(engine) || options.defaultEffort
       };
-      const session = manager.createSession(sessionId, engine, cwd, { ...spawnOptions, mock });
       let releaseCreate;
-      creating.set(sessionId, { session, done: new Promise((r) => { releaseCreate = r; }) });
+      creating.set(sessionId, { done: new Promise((r) => { releaseCreate = r; }) });
+      let session;
       try {
+        session = await createRestored(manager, sessionId, engine, cwd, { ...spawnOptions, mock });
         await session.ready;
         logger.info(`[ai] create → spawned, ready in ${Date.now() - recvAt}ms`);
       } finally {
@@ -423,11 +461,18 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
         }
         if (!session) {
           // cwd rides along so the raced session lands in the right directory, not $HOME
-          session = manager.createSession(sessionId, "claude", liveTerminalCwd(sessionId) || cwd || process.cwd(), {
-            defaultModel: defaultModelFor("claude"),
-            defaultEffort: defaultEffortFor("claude")
-          });
-          await session.ready;
+          let releaseCreate;
+          creating.set(sessionId, { done: new Promise((r) => { releaseCreate = r; }) });
+          try {
+            session = await createRestored(manager, sessionId, "claude", liveTerminalCwd(sessionId) || cwd || process.cwd(), {
+              defaultModel: defaultModelFor("claude"),
+              defaultEffort: defaultEffortFor("claude")
+            });
+            await session.ready;
+          } finally {
+            creating.delete(sessionId);
+            releaseCreate();
+          }
         }
       }
       if (!session) throw new Error(`AI session unavailable: ${sessionId}`);
@@ -640,17 +685,22 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
   // user prompt counted from the end (as rewind does), and the copy keeps it and its reply,
   // cutting before the next prompt. The client opens it in a new chat tab; the original
   // is left as it is.
-  socket.on(AI_SOCKET_EVENTS.FORK, ({ sessionId, index } = {}, cb) => {
+  socket.on(AI_SOCKET_EVENTS.FORK, async ({ sessionId, index } = {}, cb) => {
     const session = manager.getSession(sessionId);
     if (!session) return cb?.({ ok: false, error: "No such chat." });
     if ((session.engine || "claude") !== AI_ENGINES.CLAUDE) return cb?.({ ok: false, error: "Forking is available for Claude chats." });
     const i = Number(index);
     if (!Number.isInteger(i) || i < 0) return cb?.({ ok: false, error: "No such turn." });
-    const before = i === 0 ? null : resolveRewindTarget(claudeRewind.listRewindPoints(session.cliSessionId), i - 1);
-    if (i > 0 && !before) return cb?.({ ok: false, error: "No such turn." });
-    const conversationId = claudeRewind.forkConversation(session.cliSessionId, before);
-    if (!conversationId) return cb?.({ ok: false, error: "This chat can't be forked yet — send a message first." });
-    cb?.({ ok: true, conversationId, cwd: session.cwd || null });
+    try {
+      const before = i === 0 ? null : resolveRewindTarget(await transcriptReader.rewindPoints({ id: session.cliSessionId }), i - 1);
+      if (i > 0 && !before) return cb?.({ ok: false, error: "No such turn." });
+      const conversationId = await transcriptReader.fork({ id: session.cliSessionId, before });
+      if (!conversationId) return cb?.({ ok: false, error: "This chat can't be forked yet — send a message first." });
+      cb?.({ ok: true, conversationId, cwd: session.cwd || null });
+    } catch (err) {
+      logger.error(`[ai] fork failed: ${err.message}`);
+      cb?.({ ok: false, error: err.message });
+    }
   });
 
   // Token use per prompt and the project's Code Mode vs normal comparison, from the transcripts (claude only).
@@ -658,14 +708,14 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
     const session = manager.getSession(sessionId);
     return session?.engine === AI_ENGINES.CLAUDE && session.cliSessionId ? session.cliSessionId : null;
   };
-  socket.on(AI_SOCKET_EVENTS.USAGE, ({ sessionId } = {}, cb) => {
+  socket.on(AI_SOCKET_EVENTS.USAGE, async ({ sessionId } = {}, cb) => {
     const convId = usageConversation(sessionId);
-    const usage = convId ? conversationUsage(convId) : null;
+    const usage = convId ? await transcriptReader.usage({ id: convId }).catch(readFailed) : null;
     cb?.(usage ? { ok: true, ...usage } : { ok: false });
   });
-  socket.on(AI_SOCKET_EVENTS.USAGE_COMPARE, ({ sessionId } = {}, cb) => {
+  socket.on(AI_SOCKET_EVENTS.USAGE_COMPARE, async ({ sessionId } = {}, cb) => {
     const convId = usageConversation(sessionId);
-    const compare = convId ? compareModes(convId) : null;
+    const compare = convId ? await transcriptReader.usageCompare({ id: convId }).catch(readFailed) : null;
     cb?.(compare ? { ok: true, ...compare } : { ok: false });
   });
 
@@ -725,15 +775,15 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
           points: []
         });
       }
-      const list = isClaude ? claudeRewind.listRewindPoints : listRewindPoints;
+      const list = isClaude ? (id) => transcriptReader.rewindPoints({ id }) : listRewindPoints;
       // One prompt's whole text, for the prompt list's expand/copy.
       if (action === "text") {
         if (typeof messageId !== "string" || !messageId) return cb?.({ ok: false, error: "No such turn.", support });
-        const text = isClaude ? claudeRewind.promptText(convId, messageId) : list(convId).find((p) => p.messageId === messageId)?.text;
+        const text = isClaude ? await transcriptReader.promptText({ id: convId, messageId }) : list(convId).find((p) => p.messageId === messageId)?.text;
         return cb?.({ ok: Boolean(text), text: text || "", support });
       }
       if (action === "list") {
-        const points = list(convId);
+        const points = await list(convId);
         // ok must mean "there is a turn to go back to", not "request understood".
         return cb?.({
           ok: points.length > 0,
@@ -743,7 +793,7 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
         });
       }
       // The client knows positions, not CLI ids — resolve against a fresh read.
-      const targets = list(convId);
+      const targets = await list(convId);
       const target = messageId || resolveRewindTarget(targets, index);
       // Session id in the log: concurrent chats otherwise make this read as another session's no-op.
       logger.debug(`[ai] rewind ${action}: session=${sessionId} ${engine} points=${targets.length} index=${index ?? "-"} → ${target || "UNRESOLVED"}`);

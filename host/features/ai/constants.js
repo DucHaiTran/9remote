@@ -80,6 +80,16 @@ export const AI_PROMPT_DEDUPE_MAX = 64;
 export const AI_PROMPT_DEDUPE_SESSIONS_MAX = 200;
 // A burst of pane mounts rebuilds the log once; each rebuild renumbers it and resets every client.
 export const AI_DOOR_REFRESH_COALESCE_MS = 2000;
+// How long a create waits for the transcript catch-up before answering from memory (the client gives up at 4 s).
+export const AI_DOOR_REFRESH_WAIT_MS = 2500;
+// Transcript worker: answers kept per unchanged file (rebuilt logs are the heavy part), its heap cap, and the
+// quiet spell after which it is let go — its heap is hundreds of MB after a large read.
+export const TRANSCRIPT_WORKER = {
+  LOGS_MAX: 12,
+  DIGESTS_MAX: 64,
+  HEAP_MB: 4096,
+  IDLE_EXIT_MS: 10 * 60 * 1000
+};
 // Cap on single tool result output to prevent overflowing replay budget.
 export const AI_MAX_TOOL_OUTPUT = 16 * 1024;
 

@@ -242,17 +242,17 @@ export function setupSessionHandlers(socket, io, sessions, workspaces, sessionWo
   socket.on("getSessions", async (callback) => {
     capsLogger.info("[diag] getSessions arrived (socket ready to answer)");
     try {
-      const list = [];
       // Fetch live cwd for daemon sessions (OSC 7 updates daemon-side, not agent cache)
       const useDaemon = PERSISTENCE_MODE === "daemon" && daemonClient.isConnected();
-      for (const [id, session] of sessions) {
+      // Asked together: one round trip per terminal in a row held the answer behind all of them.
+      const list = await Promise.all([...sessions].map(async ([id, session]) => {
         let cwd = session.cwd;
         if (useDaemon && session.daemon) {
           const liveCwd = await daemonClient.getSessionCwd(id);
           if (liveCwd) { cwd = liveCwd; if (session.cwd !== liveCwd) session.cwd = liveCwd; }
         }
         const workspaceId = sessionWorkspaces[id] || null;
-        list.push({
+        return {
           id, name: session.name, createdAt: session.createdAt, restored: session.restored || false,
           shellId: session.shellId, shellLabel: session.shellLabel, cwd,
           workspaceId,
@@ -261,8 +261,8 @@ export function setupSessionHandlers(socket, io, sessions, workspaces, sessionWo
           workspacePath: session.workspacePath || workspaces.get(workspaceId)?.path || null,
           groupId: workspaceId, // legacy field, drop at 2.6
           agent: session.agent || getSessionAgent(id) || null
-        });
-      }
+        };
+      }));
       // Sort by persisted order; unranked ids (new sessions) fall to the end, stable
       const rank = new Map(sessionOrder.map((id, i) => [id, i]));
       list.sort((a, b) => (rank.has(a.id) ? rank.get(a.id) : Infinity) - (rank.has(b.id) ? rank.get(b.id) : Infinity));

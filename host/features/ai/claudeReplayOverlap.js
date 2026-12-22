@@ -2,11 +2,9 @@ import { findTranscript } from "./claudeSessionFile.js";
 import { readTranscript } from "./claudeTranscript.js";
 
 // Content blocks the transcript already holds, keyed "<message id>:<block type>".
-function transcriptBlocks(cliSessionId) {
-  const file = findTranscript(cliSessionId);
-  if (!file) return null;
+export function blocksOf(records) {
   const blocks = new Set();
-  for (const r of readTranscript(file).records) {
+  for (const r of records) {
     const id = r?.type === "assistant" ? r.message?.id : null;
     if (!id) continue;
     for (const item of r.message.content || []) if (item?.type) blocks.add(`${id}:${item.type}`);
@@ -14,13 +12,18 @@ function transcriptBlocks(cliSessionId) {
   return blocks;
 }
 
+function transcriptBlocks(cliSessionId) {
+  const file = findTranscript(cliSessionId);
+  return file ? blocksOf(readTranscript(file).records) : null;
+}
+
 /**
  * A host restart rebuilds the log from the transcript, then re-attaches to the live CLI
  * and replays its output since the old watermark — lines the transcript already turned
  * into events, so the answer showed twice. Returns a predicate: true = skip this line.
  */
-export function createReplayOverlapFilter(cliSessionId, adapter) {
-  const blocks = cliSessionId ? transcriptBlocks(cliSessionId) : null;
+export function createReplayOverlapFilter(cliSessionId, adapter, heldBlocks = null) {
+  const blocks = heldBlocks ? new Set(heldBlocks) : cliSessionId ? transcriptBlocks(cliSessionId) : null;
   if (!blocks?.size) return null;
   let msgId = null;
   const blockTypes = new Map(); // stream index → block type of the current message
