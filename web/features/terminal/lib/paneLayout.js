@@ -71,3 +71,29 @@ export function autoFitPaneWidth({ rowWidth, paneCount, sidebarWidth, sidePx, ga
   const base = rowWidth - sidebarWidth - paddingPx - sidePx;
   return Math.max(minWidth, Math.floor((base - (paneCount - 1) * gapPx) / paneCount));
 }
+
+// Chats on a phone that keep their message list drawn: the one on screen and the one just left.
+export const MOBILE_DRAWN_CHATS = 2;
+
+export const NO_CHAT_PANES = Object.freeze({ shown: [], recent: [] });
+
+/**
+ * Which chat panes exist, and which of those draw their message list.
+ * `shown`: chats that have been on screen — only these mount, so only these ask the host for a
+ * log. On a phone a chat outside the active workspace is forgotten, as its pane is unmounted.
+ * `recent`: most recently on screen first.
+ * Returns `prev` itself when nothing changed, so it can drive a state set during render.
+ */
+export function nextChatPanes(prev, { visible, open, isDesktop, activeWorkspaceIds }) {
+  const stays = (id) => open.includes(id) && (isDesktop || activeWorkspaceIds.has(id));
+  const onScreen = visible.filter(stays);
+  const shown = [...prev.shown.filter(stays), ...onScreen.filter((id) => !prev.shown.includes(id))];
+  const recent = [...onScreen, ...prev.recent.filter((id) => stays(id) && !onScreen.includes(id))];
+  const same = (a, b) => a.length === b.length && a.every((id, i) => id === b[i]);
+  if (same(shown, prev.shown) && same(recent, prev.recent)) return prev;
+  return { shown, recent };
+}
+
+/** A phone draws the newest few lists; with a terminal in front, only the chat just left. */
+export const drawsMessages = (id, { recent }, { isDesktop, chatOnScreen }) =>
+  isDesktop || recent.slice(0, chatOnScreen ? MOBILE_DRAWN_CHATS : MOBILE_DRAWN_CHATS - 1).includes(id);

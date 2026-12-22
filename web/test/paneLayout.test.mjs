@@ -5,7 +5,7 @@
 // Run: node --import ./test/loader-alias.mjs test/paneLayout.test.mjs
 import assert from "node:assert/strict";
 import {
-  derivePaneLayout, mountDelayFor, sessionWorkspaceId, autoFitPaneWidth, centeredPaneScroll,
+  NO_CHAT_PANES, derivePaneLayout, drawsMessages, mountDelayFor, nextChatPanes, sessionWorkspaceId, autoFitPaneWidth, centeredPaneScroll,
   STAGGER_MS, UNGROUPED_KEY
 } from "../features/terminal/lib/paneLayout.js";
 
@@ -259,6 +259,46 @@ test("a missing container or pane measures as no answer", () => {
   assert.equal(centeredPaneScroll({ container: null, pane: paneAt(0, 400) }), null);
   assert.equal(centeredPaneScroll({ container: row({ clientWidth: 1000, scrollWidth: 3000 }), pane: null }), null);
   assert.equal(centeredPaneScroll({ container: row({ clientWidth: 1000, scrollWidth: 3000 }), pane: undefined }), null);
+});
+
+const step = (prev, visible, over = {}) => nextChatPanes(prev, {
+  visible, open: ["a", "b", "c", "d"], isDesktop: false, activeWorkspaceIds: new Set(["a", "b", "c"]), ...over
+});
+const drawn = (panes, over = {}) => ["a", "b", "c", "d"].filter((id) => drawsMessages(id, panes, { isDesktop: false, chatOnScreen: true, ...over }));
+
+test("a chat nobody looked at is not mounted", () => {
+  assert.deepEqual(step(NO_CHAT_PANES, ["b"]).shown, ["b"]);
+});
+
+test("a phone draws the chat on screen and the one just left, and keeps the others mounted", () => {
+  const panes = ["a", "b", "c"].reduce((p, id) => step(p, [id]), NO_CHAT_PANES);
+  assert.deepEqual(panes.shown, ["a", "b", "c"]);
+  assert.deepEqual(drawn(panes), ["b", "c"]);
+  assert.deepEqual(drawn(step(panes, ["a"])), ["a", "c"]);
+});
+
+test("a terminal in front leaves only the chat just left drawn", () => {
+  const panes = step(step(step(NO_CHAT_PANES, ["a"]), ["b"]), []);
+  assert.deepEqual(drawn(panes, { chatOnScreen: false }), ["b"]);
+});
+
+test("nothing changed hands back the same object — the render that sets it must settle", () => {
+  const panes = step(NO_CHAT_PANES, ["a"]);
+  assert.equal(step(panes, ["a"]), panes);
+  assert.equal(step(NO_CHAT_PANES, []), NO_CHAT_PANES);
+});
+
+test("a phone forgets chats of another workspace and closed chats", () => {
+  const panes = step(step(NO_CHAT_PANES, ["a"]), ["b"]);
+  assert.deepEqual(step(panes, ["d"], { activeWorkspaceIds: new Set(["d"]) }), { shown: ["d"], recent: ["d"] });
+  assert.deepEqual(step(panes, ["b"], { open: ["b"] }), { shown: ["b"], recent: ["b"] });
+});
+
+test("desktop draws every chat it has shown, across workspaces", () => {
+  const over = { isDesktop: true };
+  const panes = step(step(NO_CHAT_PANES, ["a", "b"], over), ["d"], { ...over, activeWorkspaceIds: new Set(["d"]) });
+  assert.deepEqual(panes.shown, ["a", "b", "d"]);
+  assert.ok(panes.shown.every((id) => drawsMessages(id, panes, { isDesktop: true, chatOnScreen: true })));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

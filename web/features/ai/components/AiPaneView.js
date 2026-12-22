@@ -67,6 +67,7 @@ export const AiPaneView = memo(function AiPaneView({
   isVisible = true,
   isFocused = false,
   isDesktop = true,
+  drawMessages = true,
   bgIndex = 0,
   onActivate = null,
   onOpenRemote = null,
@@ -111,17 +112,18 @@ export const AiPaneView = memo(function AiPaneView({
   const hasMessages = useAiStore((s) => (s.bySession[sessionId]?.messages?.length || 0) > 0);
   // Prompts in the whole conversation, reported by the list (it joins the host's list with the loaded tail).
   const [promptCount, setPromptCount] = useState(0);
-  // Token usage per prompt from the transcript: read when the chat settles, after every turn.
+  // Token usage per prompt from the transcript: read when the token view opens, then after every turn.
   const refreshUsage = useCallback(async () => {
     if (engine !== "claude") return;
     const usage = await getUsage();
     if (usage) useAiUsageStore.getState().setUsage(sessionId, usage);
   }, [engine, getUsage, sessionId]);
-  useEffect(() => { if (synced && !isTurnRunning) refreshUsage(); }, [synced, isTurnRunning, promptCount, refreshUsage]);
+  const usageOpened = useAiUsageStore((s) => Boolean(s.bySession[sessionId]));
+  useEffect(() => { if (usageOpened && isVisible && synced && !isTurnRunning) refreshUsage(); }, [usageOpened, isVisible, synced, isTurnRunning, promptCount, refreshUsage]);
   const openUsage = useCallback(() => setActiveModal("usage"), []);
 
   // Prompt outline: a cluster button that lists every prompt and jumps to the one picked.
-  const showOutlineButton = promptCount >= PROMPT_OUTLINE.MIN_PROMPTS;
+  const showOutlineButton = hasOlder || promptCount >= PROMPT_OUTLINE.MIN_PROMPTS;
   const setPermissionMode = useAiStore((s) => s.setPermissionMode);
 
   const sessionState = useSessionStatus(sessionId);
@@ -423,9 +425,10 @@ export const AiPaneView = memo(function AiPaneView({
           while the work they are doing is still going. */}
       <AiAgentStrip sessionId={sessionId} engine={engine} onStopTask={stopTask} />
 
-      {/* Scrollable Message List */}
-      <AiMessagesList
-      bus={bus}
+      {/* Scrollable Message List. A phone draws it for the newest chats only; the rest of the
+          pane (draft, held cards, live events) stays, so coming back loses nothing. */}
+      {!drawMessages ? <div className="flex-1 min-h-0" /> : <AiMessagesList
+        bus={bus}
         sessionId={sessionId}
         engine={engine}
         workspacePath={workspacePath}
@@ -449,7 +452,7 @@ export const AiPaneView = memo(function AiPaneView({
         onPromptText={promptText}
         onOpenUsage={engine === "claude" ? openUsage : null}
         onOutlineCount={setPromptCount}
-      />
+      />}
 
       {/* Pinned blocked-action card: engines that cannot hold a gate (codex, antigravity) get a mode escalation */}
       {activeBlocked && !activePermission && (

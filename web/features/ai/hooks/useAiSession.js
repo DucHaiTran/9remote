@@ -35,6 +35,7 @@ const normalizeSkills = (skills) =>
 const HYDRATE_TIMEOUT_MS = 4000;
 // Ack-wait budget; a carrier that dies mid-flight never calls back.
 const HISTORY_TIMEOUT_MS = 4000;
+const REWIND_LIST_TIMEOUT_MS = 20_000;
 // A rewind spawns the CLI twice on the host, each allowed a minute — the fetch budget reported a working one as failed.
 const REWIND_APPLY_TIMEOUT_MS = 130000;
 // Fetch-the-hole budget; an older host without the handler never answers it.
@@ -1910,15 +1911,19 @@ export function useAiSession({
   const getUsage = useCallback(() => askUsage("ai:usage", TOKEN_USAGE.ASK_TIMEOUT_MS), [askUsage]);
   const getUsageCompare = useCallback(() => askUsage("ai:usageCompare", TOKEN_USAGE.COMPARE_TIMEOUT_MS), [askUsage]);
 
+  // Several readers want the list at once, and the first read of a huge transcript is slow:
+  // they share one ask, and it is given time rather than asked again on top of itself.
+  const rewindListRef = useRef(null);
   const listRewindPoints = useCallback(async () => {
     const b = busRef.current; // no store fallback — null (foreign bus not up) must wait, not hit the main machine
     if (!b) return null;
-    const res = await new Promise((resolve) => {
+    rewindListRef.current ??= new Promise((resolve) => {
       let settled = false;
       const done = (v) => { if (settled) return; settled = true; clearTimeout(timer); resolve(v); };
-      const timer = setTimeout(() => done(null), HISTORY_TIMEOUT_MS);
+      const timer = setTimeout(() => done(null), REWIND_LIST_TIMEOUT_MS);
       b.emit("ai:rewind", { sessionId, action: "list" }, done);
-    });
+    }).finally(() => { rewindListRef.current = null; });
+    const res = await rewindListRef.current;
     if (!res) return null;
     if (!res.support?.conversation) return { supported: false, ok: false, points: [], support: res.support };
     if (!res.ok) return { supported: true, ok: false, points: [], support: res.support };

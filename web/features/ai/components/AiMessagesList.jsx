@@ -10,6 +10,7 @@ import { ENGINE_INFO, STARTER_PROMPTS, RECENT_IMAGE_TURNS, PROMPT_OUTLINE, TOKEN
 import { promptEntries, mergeOutline } from "../lib/promptOutline";
 import { PromptOutlineModal } from "./PromptOutline";
 import { PromptUsageLine } from "./PromptUsageLine";
+import { placeScrollTop, readPlace, savePlace, savedPlace } from "../lib/listPlace";
 import { useAiUsageStore, promptUsageFromEnd } from "../lib/usageStore";
 import { ArrowDown, Check, Loader2, Pencil, History, Trash2 } from "@/shared/components/ui/Icon";
 import { useConversationDelete, openDeleteTarget } from "@/features/terminal/hooks/useConversationDelete";
@@ -452,10 +453,11 @@ export const AiMessagesList = memo(function AiMessagesList({
   // Offset the reader last scrolled to themselves — a rebuild's clamp to 0 never writes it.
   const userTopRef = useRef(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
-  const [visibleBytes, setVisibleBytes] = useState(PAGE_BUDGET_BYTES);
+  const [place] = useState(() => savedPlace(sessionId));
+  const [visibleBytes, setVisibleBytes] = useState(place?.visibleBytes ?? PAGE_BUDGET_BYTES);
   // The mounted window's top, kept across renders so appends never move it: recomputing it
   // from the newest message each render slid it down, hiding turns already shown.
-  const [topId, setTopId] = useState(null);
+  const [topId, setTopId] = useState(place?.topId ?? null);
   // How many open-time pages this session has already pulled, and for which session — a
   // pane repointed at another chat starts its budget over.
   const autoPagedRef = useRef({ sessionId: null, n: 0 });
@@ -464,7 +466,10 @@ export const AiMessagesList = memo(function AiMessagesList({
   const engineMeta = ENGINE_INFO[engine] || ENGINE_INFO.claude;
 
   // Reset window state when switching sessions.
+  const windowSessionRef = useRef(sessionId);
   useEffect(() => {
+    if (windowSessionRef.current === sessionId) return;
+    windowSessionRef.current = sessionId;
     setVisibleBytes(PAGE_BUDGET_BYTES);
     setTopId(null);
     anchorRef.current = null;
@@ -489,7 +494,8 @@ export const AiMessagesList = memo(function AiMessagesList({
   useEffect(() => { setRewind(null); setRewindRetry(0); rewindAsksRef.current = 0; }, [sessionId]);
   const promptCount = useMemo(() => messages.filter((m) => m.role === "user").length, [messages]);
   useEffect(() => {
-    if (rewind?.ok || rewind?.supported === false) return;
+    // Claude always can; its list is a read of the whole transcript, left for when someone opens it.
+    if (engine === "claude" || rewind?.ok || rewind?.supported === false) return;
     if (rewindAsksRef.current >= REWIND_ASKS_MAX) return;
     let live = true;
     let retryTimer = null;
@@ -508,7 +514,7 @@ export const AiMessagesList = memo(function AiMessagesList({
     return () => { live = false; clearTimeout(retryTimer); };
   }, [onListRewindPoints, engine, sessionId, promptCount, rewind?.ok, rewind?.supported, rewindRetry]);
 
-  const canRewind = Boolean(rewind?.ok);
+  const canRewind = engine === "claude" || Boolean(rewind?.ok);
   const usage = useAiUsageStore((s) => s.bySession[sessionId]);
 
   // Turn index counted from thread end so host and client agree regardless of paging.
@@ -529,7 +535,7 @@ export const AiMessagesList = memo(function AiMessagesList({
   const [pointsAsk, setPointsAsk] = useState(0);
   const pointsTriesRef = useRef(0);
   useEffect(() => {
-    if (!synced || !onListRewindPoints) return;
+    if (!synced || !onListRewindPoints || (engine === "claude" && !outlineOpen)) return;
     let live = true;
     let retryTimer = null;
     onListRewindPoints().then((r) => {
@@ -543,9 +549,8 @@ export const AiMessagesList = memo(function AiMessagesList({
       if (r) setOutlinePoints(r.points || []);
     }).catch(() => {});
     return () => { live = false; clearTimeout(retryTimer); };
-  }, [sessionId, synced, firstMessageId, onListRewindPoints, pointsAsk]);
-  // Opening the list asks the host again, so it never shows a stale or empty read.
-  useEffect(() => { if (outlineOpen) setPointsAsk((n) => n + 1); }, [outlineOpen]);
+    // `outlineOpen`: opening the list asks the host again, so it never shows a stale or empty read.
+  }, [sessionId, engine, synced, firstMessageId, onListRewindPoints, pointsAsk, outlineOpen]);
   const loadedPrompts = useMemo(() => promptEntries(messages), [messages]);
   const prompts = useMemo(() => mergeOutline(outlinePoints, loadedPrompts), [outlinePoints, loadedPrompts]);
   const promptsRef = useRef(prompts);
@@ -756,6 +761,27 @@ export const AiMessagesList = memo(function AiMessagesList({
   // Layout effect: the resize callback must read the key of the log it is looking at.
   useLayoutEffect(() => { structureKeyRef.current = structureKey; }, [structureKey]);
 
+  // A list taken down while its reader was up in the thread is drawn again at that turn.
+  const windowRef = useRef(null);
+  useLayoutEffect(() => { windowRef.current = { visibleBytes, topId: nextTopId }; });
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (place && !place.atBottom) {
+      const top = placeScrollTop(el, place);
+      if (top != null) {
+        el.scrollTop = top;
+        isAtBottomRef.current = false;
+        userTopRef.current = el.scrollTop;
+        prevTailRef.current = { id: null, pinned: false };
+        setShowScrollBottom(true);
+      }
+    }
+    return () => {
+      if (el.clientHeight > 0) savePlace(sessionId, { ...windowRef.current, atBottom: isAtBottomRef.current, ...readPlace(el) });
+    };
+  }, [sessionId, place]);
+
   // Stable ref callback tracks slot 0 element for scroll anchoring.
   const slot0Ref = useCallback((n) => { topRef.current = n; }, []);
 
@@ -909,7 +935,7 @@ export const AiMessagesList = memo(function AiMessagesList({
               // Slot 0 is the anchor for prepending older pages.
               if (first.role !== "user") {
                 return (
-                  <div key={turn.key} ref={turnIdx === 0 ? slot0Ref : undefined}>
+                  <div key={turn.key} ref={turnIdx === 0 ? slot0Ref : undefined} data-turn-key={turn.key}>
                     <AiTurn
                       messages={turn.messages}
                       engine={engine}
@@ -923,7 +949,7 @@ export const AiMessagesList = memo(function AiMessagesList({
                 );
               }
               return (
-                <div key={turn.key} ref={turnIdx === 0 ? slot0Ref : undefined} data-prompt-id={first.id}>
+                <div key={turn.key} ref={turnIdx === 0 ? slot0Ref : undefined} data-turn-key={turn.key} data-prompt-id={first.id}>
                   <MessageBubble
                     message={first}
                     engine={engine}

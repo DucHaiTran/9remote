@@ -10,7 +10,7 @@ import { scopedWsId } from "@/features/hosts/lib/fleetTree";
 import { connOf, connForSession, useSessionStatus } from "@/shared/transport/hostConn";
 import { useNotificationStore } from "@/shared/stores/notificationStore";
 import { PANE_WIDTH, PANE_GAP_PX, BG_LIST_TIMEOUT_MS, RECENT_DOCK_WIDTH } from "@/features/terminal/constants/terminalConfig";
-import { derivePaneLayout, mountDelayFor, sessionWorkspaceId, UNGROUPED_KEY } from "@/features/terminal/lib/paneLayout";
+import { NO_CHAT_PANES, derivePaneLayout, drawsMessages, mountDelayFor, nextChatPanes, sessionWorkspaceId, UNGROUPED_KEY } from "@/features/terminal/lib/paneLayout";
 import MobileKeyboard from "@/features/terminal/components/MobileKeyboard";
 import { useFileBusStore } from "@/shared/stores/fileBusStore";
 import { dotClassName, statusVisual } from "@/shared/utils/statusVisual";
@@ -542,6 +542,20 @@ function TerminalWorkspace({
     return () => window.removeEventListener("terminal:splitPreset", onPreset);
   }, [applySplitPreset]);
 
+  const isChat = (sessionId) => Boolean(agentBySession[sessionId]?.endsWith("-ui"));
+  const paneVisible = (sessionId) => {
+    if (!workspaceSessionIds.has(sessionId) || hiddenPaneSessionIds.includes(sessionId)) return false;
+    if (!isDesktop) return sessionId === activeSessionId;
+    return tabPaneIds.includes(sessionId) && (!fullMode || sessionId === activeSessionId);
+  };
+  // A chat loads when it is first looked at; on a phone only the newest two keep their messages drawn.
+  const visibleChats = renderedSessions.filter((id) => isChat(id) && paneVisible(id));
+  const [chatPanes, setChatPanes] = useState(NO_CHAT_PANES);
+  const nextPanes = nextChatPanes(chatPanes, {
+    visible: visibleChats, open: renderedSessions, isDesktop, activeWorkspaceIds: workspaceSessionIds
+  });
+  if (nextPanes !== chatPanes) setChatPanes(nextPanes);
+
   const renderPane = (sessionId, isVisible, isFocused, bgIndex = 0) => {
     const session = sessions.find((s) => s.id === sessionId);
     // This pane's own machine — every pane on screen, not only the focused one.
@@ -563,6 +577,7 @@ function TerminalWorkspace({
             isVisible={isVisible}
             isFocused={isFocused}
             isDesktop={isDesktop}
+            drawMessages={drawsMessages(sessionId, nextPanes, { isDesktop, chatOnScreen: visibleChats.length > 0 })}
             bgIndex={bgIndex}
             onActivate={nav.handleSelectSession}
             onNewChat={handleNewChat}
@@ -810,7 +825,7 @@ function TerminalWorkspace({
               const isHidden = hiddenPaneSessionIds.includes(sessionId);
               const tabSlot = tabPaneIds.indexOf(sessionId);
               const inActiveTab = !isDesktop || tabSlot !== -1;
-              const isVisible = inActiveWorkspace && !isHidden && (isDesktop ? (inActiveTab && (!fullMode || isFocused)) : isFocused);
+              const isVisible = paneVisible(sessionId);
               const nextInTab = tabSlot !== -1 ? tabPaneIds[tabSlot + 1] : undefined;
               // This pane's machine is restarting for a self-update: the wire is
               // about to die, so the pane goes read-only until it reports back.
@@ -843,10 +858,10 @@ function TerminalWorkspace({
                       : { flex: `${paneWeights[sessionId] ?? 1} 1 0`, minWidth: PANE_WIDTH.min, order: tabSlot })
                     : undefined}
                 >
-                  {!mountedSet.has(sessionId) ? (
-                    // Placeholder — workspace not yet visited; mounts on first entry
+                  {!mountedSet.has(sessionId) || (isChat(sessionId) && !nextPanes.shown.includes(sessionId)) ? (
+                    // Placeholder — workspace or chat not yet visited; mounts on first entry
                     <div className="w-full h-full flex items-center justify-center text-text-muted text-xs" />
-                  ) : agentBySession[sessionId]?.endsWith("-ui") ? (
+                  ) : isChat(sessionId) ? (
                     <div
                       onMouseDown={() => { if (!isFocused) nav.handleSelectSession(sessionId); }}
                       onTouchStart={() => { if (!isFocused) nav.handleSelectSession(sessionId); }}
