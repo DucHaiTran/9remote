@@ -5,7 +5,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { isTypedTurn, liveTranscript, readTranscript } from "./claudeTranscript.js";
+import { isTypedTurn } from "./claudeTranscript.js";
+import { forEachRecord, indexOf } from "./transcriptIndex.js";
 import { findTranscript } from "./claudeSessionFile.js";
 import {
   USAGE_INPUT_USD_PER_MTOK, USAGE_DEFAULT_FAMILY, USAGE_PRICE_FACTORS, USAGE_CACHE_TTL_MS,
@@ -95,50 +96,43 @@ function finishBucket(bucket, calls) {
   };
 }
 
-/** Per-prompt usage of a parsed transcript, oldest prompt first. `live`: the live typed turns (null = all). */
-export function usageFromRecords(records, live = null) {
-  const prompts = [];
+/** Reads records as they come; `answer(live)` may be asked at any point. `live`: the live typed turns (null = all). */
+export function createUsageReader() {
+  // One bucket per typed turn, rewound ones too: which are live is only known when asked.
+  const buckets = [];
   const toolUses = new Map();
-  let bucket = null;
-  let calls = new Map();
+  let open = null;
   let lastAt = 0;
   let codeMode = false;
-  // The CLI's own running cost (cost-state) against the list-price estimate at the same point.
-  let closedCost = 0;
-  let calibration = null;
-  const close = () => {
-    if (bucket && !bucket.dead) { const p = finishBucket(bucket, calls); closedCost += p.costUsd; prompts.push(p); }
-    bucket = null;
-    calls = new Map();
-  };
+  // The CLI's own running cost (cost-state), with where it was read.
+  let reported = null;
 
-  for (const r of records) {
-    if (!r) continue;
+  const push = (r) => {
+    if (!r) return;
     if (r.type === "repl-mode" && r.replMode) codeMode = true;
     if (r.type === "cost-state" && r.totalCostUSD > 0) {
-      let open = 0;
-      for (const c of calls.values()) open += costOf(c, c.model);
-      calibration = { reported: r.totalCostUSD, estimated: closedCost + open };
+      let openCost = 0;
+      if (open) for (const c of open.calls.values()) openCost += costOf(c, c.model);
+      reported = { cost: r.totalCostUSD, at: buckets.length - 1, openCost };
     }
     if (r.type === "user" && isTypedTurn(r)) {
-      close();
-      // A turn a rewind dropped keeps its records out of every live prompt.
-      bucket = !live || live.has(r.uuid) ? emptyBucket(r) : { dead: true, tools: new Map(), heavy: [] };
-      if (!bucket.dead) bucket.prevAt = lastAt;
+      open = { uuid: r.uuid, bucket: { ...emptyBucket(r), prevAt: lastAt }, calls: new Map() };
+      buckets.push(open);
       lastAt = tsOf(r) || lastAt;
-      continue;
+      return;
     }
     if (r.timestamp) lastAt = tsOf(r) || lastAt;
-    if (!bucket) continue;
+    if (!open) return;
+    const { bucket, calls } = open;
     const content = r.message?.content;
     if (r.type === "assistant" && r.message?.usage) {
-      if (!bucket.dead) addCall(bucket, calls, r);
+      addCall(bucket, calls, r);
       if (Array.isArray(content)) {
         for (const c of content) if (c?.type === "tool_use") toolUses.set(c.id, { name: c.name || "tool", label: toolLabel(c.input) });
       }
-      continue;
+      return;
     }
-    if (bucket.dead || r.type !== "user" || !Array.isArray(content)) continue;
+    if (r.type !== "user" || !Array.isArray(content)) return;
     for (const c of content) {
       if (c?.type !== "tool_result") continue;
       const use = toolUses.get(c.tool_use_id) || { name: "tool", label: "" };
@@ -149,18 +143,38 @@ export function usageFromRecords(records, live = null) {
       bucket.tools.set(use.name, t);
       bucket.heavy.push({ name: use.name, label: use.label, tokens });
     }
-  }
-  close();
-  const scale = calibration?.estimated > 0 ? calibration.reported / calibration.estimated : 1;
-  if (scale !== 1) {
-    for (const p of prompts) {
-      p.costUsd *= scale;
-      p.savedUsd *= scale;
-      for (const kind of Object.keys(p.costParts)) p.costParts[kind] *= scale;
-      if (p.expired) p.expired.extraUsd *= scale;
+  };
+
+  const answer = (live = null) => {
+    const prompts = [];
+    let estimated = 0;
+    buckets.forEach(({ uuid, bucket, calls }, i) => {
+      if (live && !live.has(uuid)) return;
+      // A copy: finishing adds the calls up, and an open turn is asked about again later.
+      const p = finishBucket({ ...bucket, costParts: { ...bucket.costParts }, models: new Set(), heavy: [...bucket.heavy] }, calls);
+      prompts.push(p);
+      if (reported && i < reported.at) estimated += p.costUsd;
+      if (reported && i === reported.at) estimated += reported.openCost;
+    });
+    const scale = reported && estimated > 0 ? reported.cost / estimated : 1;
+    if (scale !== 1) {
+      for (const p of prompts) {
+        p.costUsd *= scale;
+        p.savedUsd *= scale;
+        for (const kind of Object.keys(p.costParts)) p.costParts[kind] *= scale;
+        if (p.expired) p.expired.extraUsd *= scale;
+      }
     }
-  }
-  return { prompts, codeMode, calibrated: scale !== 1 };
+    return { prompts, codeMode, calibrated: scale !== 1 };
+  };
+  return { push, answer };
+}
+
+/** Per-prompt usage of a parsed transcript, oldest prompt first. */
+export function usageFromRecords(records, live = null) {
+  const reader = createUsageReader();
+  records.forEach(reader.push);
+  return reader.answer(live);
 }
 
 function totalsOf(prompts) {
@@ -181,16 +195,10 @@ function totalsOf(prompts) {
 /** Usage of one conversation: { prompts, totals, codeMode }, or null when it has no transcript. */
 export function conversationUsage(cliSessionId) {
   const file = findTranscript(cliSessionId);
-  if (!file) return null;
-  const { records, live } = liveTranscript(file);
-  return usageAnswerOf(records, live);
+  return file ? withTotals(indexOf(file).usage()) : null;
 }
 
-/** The same answer from an already-parsed transcript. */
-export function usageAnswerOf(records, live) {
-  const { prompts, codeMode, calibrated } = usageFromRecords(records, live);
-  return { prompts, totals: totalsOf(prompts), codeMode, calibrated };
-}
+const withTotals = ({ prompts, codeMode, calibrated }) => ({ prompts, totals: totalsOf(prompts), codeMode, calibrated });
 
 // Per-file summaries for the comparison, kept while the file is unchanged.
 const summaryCache = new Map();
@@ -199,8 +207,9 @@ function fileSummary(file, stat) {
   const key = `${stat.size}:${stat.mtimeMs}`;
   const hit = summaryCache.get(file);
   if (hit?.key === key) return hit.value;
-  const { records } = readTranscript(file);
-  const { prompts, codeMode } = usageFromRecords(records);
+  const reader = createUsageReader();
+  forEachRecord(file, 0, stat.size, reader.push);
+  const { prompts, codeMode } = reader.answer();
   const value = { id: path.basename(file, ".jsonl"), codeMode, updatedAt: stat.mtimeMs, ...totalsOf(prompts) };
   summaryCache.set(file, { key, value });
   return value;

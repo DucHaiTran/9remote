@@ -16,7 +16,6 @@ import { isSensitivePath } from "../../fileExplorer/pathGuard.js";
 import { currentSeq, getGap, clearSession } from "../seqStore.js";
 import { globalAiManager } from "../../ai/aiManager.js";
 import { queueSkillInstall } from "../../browserUse/skill.js";
-import { aiHistoryChunk } from "../../ai/aiEventSlice.js";
 import { AI_REPLAY_BYTES } from "../../ai/constants.js";
 import fs from "fs";
 import path from "path";
@@ -716,11 +715,11 @@ export function setupSessionHandlers(socket, io, sessions, workspaces, sessionWo
 
   // Scroll-up history fetch for the chat pane: the events older than the oldest seq
   // the client holds. Same one-socket-only contract as requestHistory above.
-  socket.on("aiHistory", ({ sessionId, before } = {}, callback) => {
+  socket.on("aiHistory", async ({ sessionId, before } = {}, callback) => {
     try {
       const session = globalAiManager.getSession(sessionId);
       if (!session) return callback?.({ success: false, error: "Session not found" });
-      const { events, hasMore } = aiHistoryChunk(session.history, before || 0, AI_REPLAY_BYTES);
+      const { events, hasMore } = await session.olderEvents(before || 0, AI_REPLAY_BYTES);
       callback?.({ success: true, events, hasMore });
     } catch (e) {
       callback?.({ success: false, error: e.message });

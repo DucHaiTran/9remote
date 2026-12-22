@@ -4,15 +4,16 @@ import spawn from "cross-spawn"; // Windows: exec npm .cmd shims the doctor comm
 import { AI_ENGINES, AI_TURN_IDLE_TIMEOUT_MS, AI_ASYNC_IDLE_TIMEOUT_MS, AI_DOCTOR_TIMEOUT_MS, AI_PERSIST_DEBOUNCE_MS, AI_PERSIST_STREAM_MS, AI_MAX_EVENTS, AI_MAX_TOOL_OUTPUT, AI_TASK_RECORDS_BYTES, IDLE_KILL_ENGINES, AI_IDLE_KILL_MS, AI_VETO_MAX_MS } from "./constants.js";
 import { getExtendedEnv } from "./adapters/env.js";
 import { recoverBundleFromTranscript } from "./transcript.js";
-import { capEvent, capLog, eventAnchor, missedEvents, renumber, stableJson } from "./aiEventLog.js";
+import { LIVE_TASK_EVENTS, capEvent, capLog, logProbe, missedEvents, renumber, stableJson } from "./aiEventLog.js";
+import { tailBundle } from "./transcriptJobs.js";
 import { transcriptReader } from "./transcriptReader.js";
 import { readNewAttachments } from "./claudeTranscript.js";
 import { createReplayOverlapFilter } from "./claudeReplayOverlap.js";
 import { readThreadGoal } from "./goal.js";
 import { getEngineDef, isManagedEngine, doctorSpecOf } from "./adapters/index.js";
 import { DaemonProc } from "./proc/daemonProc.js";
-import { replayWindow } from "./aiEventSlice.js";
-import { AI_REPLAY_BYTES } from "./constants.js";
+import { aiHistoryChunk, replayWindow } from "./aiEventSlice.js";
+import { AI_OLDER_PAGES_MAX, AI_REPLAY_BYTES, AI_SHED_HARD_FACTOR, AI_TAIL_SEQ_BASE } from "./constants.js";
 import * as daemonClient from "../terminal/ptyDaemonClient.js";
 import { retainForSession as retainOpencodeServer, releaseForSession as releaseOpencodeServer } from "./opencodeServer.js";
 import { attachmentMeta } from "./aiAttachment.js";
@@ -131,13 +132,21 @@ function boundConversation(snap, options) {
   return snap?.threadId || snap?.cliSessionId || requestedId || options.threadId || options.sessionId || null;
 }
 
+/** The engine and folder of a chat this host run has not loaded, from its snapshot. */
+export function storedChat(sessionId) {
+  for (const engine of Object.values(AI_ENGINES)) {
+    const snap = loadSessionSnapshot(sessionId, engine);
+    if (snap?.cwd) return { engine, cwd: snap.cwd };
+  }
+  return null;
+}
+
 /** The stored log of the conversation a new session will bind to, read off the main thread; null leaves it to the constructor. */
 export async function prepareRestore(sessionId, engine, cwd, options = {}) {
   if (engine !== AI_ENGINES.CLAUDE) return null;
   const id = boundConversation(loadSessionSnapshot(sessionId, engine), options);
   if (!id) return null;
-  const bundle = await transcriptReader.bundle({ cwd, id });
-  return bundle ? { id, ...bundle } : null;
+  return { id, ...await transcriptReader.tail({ cwd, id }) };
 }
 
 // Human labels adapters default metadata.model to — never valid model ids (see emitNormalized).
@@ -148,9 +157,7 @@ const SKIP_BEHAVIOR = "deny";
 const SKIP_MESSAGE = "User skipped this request";
 
 // The only cli_event subtypes the CLI never writes to its own transcript — carried across rebuilds or the task strip is lost.
-export const CARRIED_CLI_SUBTYPES = new Set([
-  "task_started", "task_updated", "task_notification", "background_tasks_changed"
-]);
+export const CARRIED_CLI_SUBTYPES = LIVE_TASK_EVENTS;
 
 const isCarriedRecord = (ev) => ev.event === "cli_event" && CARRIED_CLI_SUBTYPES.has(ev.data?.subtype);
 
@@ -286,7 +293,7 @@ export class AiSession {
       restoredState = rebuilt.state;
       // What the transcript held at that very read: blocks written later must still replay (see _replay).
       this.restoredBlocks = rebuilt.blocks || null;
-      if (rebuilt.events) this.history = mergeCarried(cliEventsOf(this.history), rebuilt.events);
+      if (rebuilt.events) this.history = this._number(rebuilt.events, rebuilt.older);
       // Only then does the log already hold what an adopt replays (see _replay).
       this.rebuiltFromStore = Boolean(rebuilt.events);
     }
@@ -426,8 +433,8 @@ export class AiSession {
             return !id || !existingIds.has(id);
           });
         if (missing.length) {
-          this.history = renumber(mergeCarried(missing, this.history));
-          this.seqCounter = this.history.length;
+          this.history = this._number(mergeCarried(missing, this.history), this.olderPages?.[0].at);
+          this.seqCounter = this.history.at(-1).seq;
           this.logEpoch++;
         }
       }
@@ -604,18 +611,28 @@ export class AiSession {
   }
 
   // The one place a transcript becomes a log — the transcript is the authority, so always
-  // rebuild instead of testing whether the log looks thin. It also answers the harness's
-  // session state: both readers look at the same file, and reading it twice parsed the
-  // same records twice.
+  // rebuild instead of testing whether the log looks thin. Claude's is read from its end only
+  // (`older` says where the rest begins); the answer carries the harness's session state too.
   _rebuildFromStore(sessionId, leafOverride = null) {
     // The id reaches argv and the filesystem; each reader validates it (see RESUME_ID_RE).
+    if (this.engine === AI_ENGINES.CLAUDE) return tailBundle({ cwd: this.cwd, id: sessionId, leaf: leafOverride });
     const bundle = recoverBundleFromTranscript(this.engine, this.cwd, sessionId, leafOverride);
-    if (!bundle) return { events: null, state: null };
-    return {
-      events: bundle.events?.length ? renumber(capLog(bundle.events)) : null,
-      state: bundle.state || null
-    };
+    return { events: bundle?.events?.length ? capLog(bundle.events) : null, state: bundle?.state || null };
   }
+
+  // Seqs of a log cut from the end of a transcript leave room below for its older pages.
+  _number(events, older) {
+    const log = renumber(events, older ? AI_TAIL_SEQ_BASE : 0);
+    this._setOlder(older, log[0]?.seq);
+    return log;
+  }
+
+  // `at`: where the page above this log ends in the transcript; `seq`: the first event that page precedes.
+  _setOlder(at, seq) {
+    this.olderPages = at ? [{ at, seq }] : null;
+  }
+
+  get hasOlder() { return Boolean(this.olderPages); }
 
   // Reconcile memory with the transcript for a door read — quietly. A read must never
   // re-key the log or broadcast: the hydrating client gets this state in its own ack, and
@@ -624,44 +641,105 @@ export class AiSession {
   // replacement (reloadFromStore: rewind/rebind) resets and broadcasts.
   refreshFromStore() {
     if (!this.cliSessionId) return false;
-    const { events: log } = this._rebuildFromStore(this.cliSessionId);
-    return this._appendMissed(missedEvents(log, this.history.length, eventAnchor(this.history.at(-1))));
+    const probe = logProbe(this.history);
+    const { events, older } = this._rebuildFromStore(this.cliSessionId);
+    return this._appendMissed(missedEvents(events, probe), probe, older);
   }
 
-  // The same reconcile with the transcript read off the main thread: parsing a hundreds-of-megabytes
-  // file here froze every socket for seconds, and clients took the silence for a dead host.
+  // The same reconcile with the transcript read off the main thread.
   async catchUpFromStore() {
     if (this.engine !== AI_ENGINES.CLAUDE) return this.refreshFromStore();
     const id = this.cliSessionId;
-    if (!id) return false;
+    // A running turn's events are on their way through the live stream; added here they would land twice.
+    if (!id || this.isTurnRunning) return false;
     const epoch = this.logEpoch;
     const last = this.history.at(-1);
-    const extra = await transcriptReader.missedEvents({
-      cwd: this.cwd, id, have: this.history.length, anchor: eventAnchor(last)
-    });
+    const probe = logProbe(this.history);
+    if (!probe) return false;
+    const missed = await transcriptReader.catchUp({ cwd: this.cwd, id, probe });
     // Anything that moved the log meanwhile makes the answer describe another log.
-    if (this.destroyed || this.cliSessionId !== id || this.logEpoch !== epoch || this.history.at(-1) !== last) return false;
-    return this._appendMissed(extra);
+    if (!missed || this.destroyed || this.isTurnRunning || this.cliSessionId !== id || this.logEpoch !== epoch || this.history.at(-1) !== last) return false;
+    return this._appendMissed(missed.events, probe, missed.older);
   }
 
-  _appendMissed(extra) {
+  _appendMissed(extra, probe, older) {
     if (!extra?.length) return false; // _fillGap reads true as "the missed events are on the log"
+    if (probe.empty && older) {
+      this.seqCounter = Math.max(this.seqCounter, AI_TAIL_SEQ_BASE);
+      this._setOlder(older, this.seqCounter + 1);
+    }
     for (const ev of extra) this.history.push({ ...ev, seq: ++this.seqCounter, timestamp: ev.timestamp || Date.now() });
     this.flushSaveSnapshot();
     return true;
+  }
+
+  /** The events just older than `before`, from memory while it reaches, then page by page from the transcript. */
+  async olderEvents(before, maxBytes) {
+    if (!before) return { events: [], hasMore: false };
+    const top = this.olderPages?.[0];
+    if (!top) return aiHistoryChunk(this.history, before, maxBytes);
+    if (before > top.seq) {
+      const chunk = aiHistoryChunk(this.history.filter((ev) => ev.seq >= top.seq), before, maxBytes);
+      if (chunk.events.length) return { events: chunk.events, hasMore: true };
+    }
+    const pages = this.olderPages;
+    for (let i = Math.max(0, pages.findLastIndex((p) => p.seq >= before)); i < pages.length; i++) {
+      const page = await this._olderPage(pages, i);
+      if (this.olderPages !== pages) return { events: [], hasMore: false };
+      if (!page.events.length || page.events[0].seq >= before) continue;
+      const chunk = aiHistoryChunk(page.events, before, maxBytes);
+      return { events: chunk.events, hasMore: chunk.hasMore || Boolean(pages[i + 1]) };
+    }
+    return { events: [], hasMore: false };
+  }
+
+  // Page i's events, numbered down from the seq it precedes; learns where page i+1 is. Only the
+  // newest few stay in memory — a page read again numbers the same, its byte range is fixed.
+  _olderPage(pages, i) {
+    const entry = pages[i];
+    entry.load ??= transcriptReader.olderPage({ cwd: this.cwd, id: this.cliSessionId, at: this._pageAt(entry.at) }).then(({ events, older }) => {
+      const first = entry.seq - events.length;
+      if (older && !pages[i + 1]) pages[i + 1] = { at: older, seq: first };
+      return { events: renumber(events, first - 1) };
+    }).catch((err) => { entry.load = null; throw err; });
+    const loaded = pages.filter((p) => p.load);
+    if (loaded.length > AI_OLDER_PAGES_MAX) for (const p of loaded) if (p !== entry && p !== pages[i + 1] && p !== pages[i - 1]) p.load = null;
+    return entry.load;
+  }
+
+  // A shed head left no byte offset: the page ends at the turn now leading the log.
+  _pageAt(at) {
+    if (!at.shed) return at;
+    const turns = this.history.filter((ev) => ev.event === "user_message");
+    return { turn: { text: turns[0]?.data?.text ?? "", fromEnd: turns.length } };
+  }
+
+  // The log is over its cap: drop whole turns from its head, which stay reachable in the transcript.
+  _shedHead() {
+    const pages = this.olderPages;
+    // Someone paged past the head: the numbering below it is spoken for, so the log may grow for a while.
+    if (pages?.[0].load && this.history.length < AI_MAX_EVENTS * AI_SHED_HARD_FACTOR) return;
+    const cut = this.history.findIndex((ev, i) => i > 0 && ev.event === "user_message");
+    if (this.engine !== AI_ENGINES.CLAUDE || pages?.[0].load || cut === -1 || this.history.length - cut < AI_MAX_EVENTS / 2) {
+      this.history.shift();
+      this._setOlder(null);
+      return;
+    }
+    this.history.splice(0, cut);
+    this._setOlder({ shed: true }, this.history[0].seq);
   }
 
   // A rewind shortened the CLI's own store; rebuild + reset or clients keep rendering the discarded turns.
   reloadFromStore(leafOverride = null) {
     if (!this.cliSessionId) return false;
     // Without leafOverride the file is read in the ~50ms before the CLI writes the new pointer, so the pre-cut branch comes back.
-    const { events: log } = this._rebuildFromStore(this.cliSessionId, leafOverride);
+    const { events: log, older } = this._rebuildFromStore(this.cliSessionId, leafOverride);
     if (!log) return false;
-    this._adoptLog(log);
+    this._adoptLog(log, { older });
     return true;
   }
 
-  _adoptLog(events, { carryUnreleased = false } = {}) {
+  _adoptLog(events, { carryUnreleased = false, older = null } = {}) {
     // Replace with what the transcript reconstructs, but carry the harness-only records across at their old positions — never re-emit them.
     let merged = mergeCarried(cliEventsOf(this.history), events);
     // The CLI flushes a queued mid-turn prompt only when it releases it — an F5 in that
@@ -671,7 +749,7 @@ export class AiSession {
       if (carry.length) merged = [...merged, ...carry];
     }
     // From 1, and the counter restarts — else the next live event carries the dead log's seq and is dropped.
-    const log = renumber(capLog(merged));
+    const log = renumber(capLog(merged), older ? AI_TAIL_SEQ_BASE : 0);
     // A door read that reconstructs the very log we already hold must not re-key it: the epoch
     // bump + reset broadcast invalidated every reader's watermark, each reader re-hydrated,
     // and the door's 2s coalesce re-armed — a phase-locked cross-device refetch loop.
@@ -680,14 +758,15 @@ export class AiSession {
       return !!cur && cur.event === ev.event
         && (cur.data === ev.data || stableJson(cur.data) === stableJson(ev.data));
     })) return this.history;
-    this.seqCounter = log.length;
+    this._setOlder(older, log[0]?.seq);
+    this.seqCounter = log.at(-1)?.seq || 0;
     this.logEpoch++;
     this.history = log;
     // Same window door as the hydrate ack — steps over events too wide for one frame.
     const { events: replay, hasMore, fromSeq, pinnedSeq } = replayWindow(log, AI_REPLAY_BYTES);
     // Turn state rides with the reset, matching the hydrate ack so either arrival order agrees.
     this.onEvent?.(this.id, "conversation_reset", {
-      hasMore, fromSeq, pinnedSeq: pinnedSeq ?? null, epoch: this.logEpoch,
+      hasMore: hasMore || this.hasOlder, fromSeq, pinnedSeq: pinnedSeq ?? null, epoch: this.logEpoch,
       lastTurnMs: this.lastTurnMs,
       taskRecords: this.taskRecords(),
       queue: this.getQueue(),
@@ -868,7 +947,7 @@ export class AiSession {
         last.timestamp = Date.now();
       } else {
         this.history.push({ seq, event: wire.event, data, timestamp: Date.now() });
-        if (this.history.length > AI_MAX_EVENTS) this.history.shift();
+        if (this.history.length > AI_MAX_EVENTS) this._shedHead();
       }
     }
     // Unrecorded events carry no seq — the client's watermark only knows recorded ones.
@@ -1142,6 +1221,7 @@ export class AiSession {
     this.threadTitle = "";
     this.cliSessionId = conversationId;
     this.history = [];
+    this._setOlder(null);
     // Counter restarts with the new log, or its first events read as already applied.
     this.seqCounter = 0;
     this.logEpoch++;
@@ -1319,7 +1399,8 @@ export class AiSession {
       else if (this.engine === AI_ENGINES.PI) this.cliSessionId = resume;
       // Replace the log with the resumed conversation's tail; the old transcript's byte offset goes with it.
       this.attachmentOffset = null;
-      this._adoptLog(this._rebuildFromStore(resume).events || []);
+      const { events, older } = this._rebuildFromStore(resume);
+      this._adoptLog(events || [], { older });
       // The old conversation's turn span goes with it.
       this.turnStartedAt = 0;
       this.lastTurnMs = 0;

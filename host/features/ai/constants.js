@@ -82,14 +82,31 @@ export const AI_PROMPT_DEDUPE_SESSIONS_MAX = 200;
 export const AI_DOOR_REFRESH_COALESCE_MS = 2000;
 // How long a create waits for the transcript catch-up before answering from memory (the client gives up at 4 s).
 export const AI_DOOR_REFRESH_WAIT_MS = 2500;
-// Transcript worker: answers kept per unchanged file (rebuilt logs are the heavy part), its heap cap, and the
-// quiet spell after which it is let go — its heap is hundreds of MB after a large read.
+// Transcript worker: conversations whose rewind/usage index is kept, its heap cap, and the quiet
+// spell after which it is let go.
 export const TRANSCRIPT_WORKER = {
-  LOGS_MAX: 12,
-  DIGESTS_MAX: 64,
+  INDEXES_MAX: 64,
   HEAP_MB: 4096,
   IDLE_EXIT_MS: 10 * 60 * 1000
 };
+// A chat's log is read from the end of its transcript, one page at a time: the first stretch tried,
+// how it grows until it holds a prompt and WINDOWS replay windows, and where it stops growing
+// (SUSPECT_BYTES: for a turn dropped only because its branch leaves the stretch).
+export const TRANSCRIPT_PAGE = {
+  START_BYTES: 1024 * 1024,
+  GROWTH: 4,
+  MAX_BYTES: 32 * 1024 * 1024,
+  SUSPECT_BYTES: 4 * 1024 * 1024,
+  WINDOWS: 4,
+  HEAD_BYTES: 256 * 1024,
+  INDEX_CHUNK_BYTES: 4 * 1024 * 1024,
+  TURN_SLACK: 3
+};
+// Seqs of a log whose head is still in the transcript start here, leaving room below for the older pages.
+export const AI_TAIL_SEQ_BASE = 1_000_000_000;
+// Older pages a chat keeps in memory, and how far past AI_MAX_EVENTS a log someone has scrolled above may grow.
+export const AI_OLDER_PAGES_MAX = 4;
+export const AI_SHED_HARD_FACTOR = 4;
 // Cap on single tool result output to prevent overflowing replay budget.
 export const AI_MAX_TOOL_OUTPUT = 16 * 1024;
 
@@ -142,6 +159,7 @@ export const OPENCODE_POLL_MS = 800;
 export const OPENCODE_PROMPT_TIMEOUT_MS = 600000;
 
 // Cap on one prompt's full text sent to the prompt list (the list itself carries 200 chars).
+export const REWIND_LABEL_MAX = 200;
 export const PROMPT_TEXT_MAX = 100 * 1024;
 
 // Token usage per prompt (claudeUsage.js). Prices are list USD per million INPUT tokens by

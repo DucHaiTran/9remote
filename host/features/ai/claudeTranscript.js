@@ -237,13 +237,13 @@ export function buildBundle(resolved, records, leafOverride, startSeq, live = li
   return events ? { events, state } : { events: null, state };
 }
 
-function buildClaudeEvents(resolved, records, live, startSeq) {
+export function buildClaudeEvents(resolved, records, live, startSeq, startCut = false) {
   try {
     const events = [];
     // Tool calls awaiting their result, by tool_use id — see DIFF_TOOL_SET.
     const toolCalls = new Map();
     let seq = startSeq;
-    let cut = false;   // set when the walk passes a turn the branch no longer holds
+    let cut = startCut;   // set when the walk passes a turn the branch no longer holds
 
     // CLI 2.1+: a sub-agent's records live in their own file beside the main one —
     // <sid>/subagents/agent-*.jsonl — with the spawner's tool_use id in the .meta.json.

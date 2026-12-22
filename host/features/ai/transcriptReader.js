@@ -13,7 +13,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const WORKER_FILE = ["transcriptWorker.cjs", "transcriptWorker.js"].map((f) => path.join(here, f)).find((f) => fs.existsSync(f));
 
 // What a reopened pane waits on goes before what only decorates it.
-const PRIORITY = { bundle: 0, missedEvents: 0, fork: 1, promptText: 1, rewindPoints: 1, usage: 2, usageCompare: 3 };
+const PRIORITY = { tail: 0, catchUp: 0, olderPage: 0, fork: 1, promptText: 1, rewindPoints: 1, usage: 2, usageCompare: 3 };
 
 let worker = null;
 let running = null;

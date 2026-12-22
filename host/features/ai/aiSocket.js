@@ -6,10 +6,11 @@ import { listSkills } from "./skills.js";
 import { listMcpServers } from "./mcp.js";
 import { listPathIndex, searchPathCandidates } from "./files.js";
 import { listModelOptionsFor, listOpencodeModelOptions, listOpencodeModelOptionsFromServer, listAllOpencodeModelOptions, resolveDefaultModel, resolveDefaultEffort } from "./models.js";
-import { runEngineDoctor, prepareRestore, CARRIED_CLI_SUBTYPES } from "./aiSession.js";
+import { runEngineDoctor, prepareRestore, storedChat, CARRIED_CLI_SUBTYPES } from "./aiSession.js";
 import { EVENT_TO_STATE, restatesOverGate } from "./aiStatus.js";
 import { broadcastAiStatus, listSessionRoots } from "../terminal/terminalSocket.js";
 import { getConversation, getSessionAgent, setConversationId, getStatus, touchWorking, requestAutoName } from "../terminal/statusManager.js";
+import * as daemonClient from "../terminal/ptyDaemonClient.js";
 import { engineFromAgent } from "../terminal/conversationModes.js";
 import { SESSION_ID_RE } from "../terminal/agentCatalog.js";
 import { replayWindow, eventsSince } from "./aiEventSlice.js";
@@ -200,6 +201,42 @@ async function createRestored(manager, sessionId, engine, cwd, options) {
   return manager.createSession(sessionId, engine, cwd, options, restored);
 }
 
+// Clients open only the chat in front of them, so after a host restart nothing else would take a
+// background chat's running CLI back — its status and its "done" would stop until someone looked.
+export async function adoptRunningChats(manager, client = daemonClient) {
+  const held = await client.procList();
+  for (const proc of (Array.isArray(held) ? held : held?.procs) || []) {
+    const id = proc.procId || proc.id;
+    const open = listSessionRoots().some((s) => s.id === id);
+    if (!open || proc.alive === false || manager.getSession(id) || creating.has(id)) continue;
+    const chat = storedChat(id);
+    if (!chat) continue;
+    let done;
+    creating.set(id, { done: new Promise((r) => { done = r; }) });
+    try {
+      const session = await createRestored(manager, id, chat.engine, liveTerminalCwd(id) || chat.cwd, {
+        defaultModel: defaultModelFor(chat.engine), defaultEffort: defaultEffortFor(chat.engine)
+      });
+      await session.ready;
+      logger.info(`[ai] adopted running chat ${id}`);
+    } catch (err) {
+      logger.warn(`[ai] could not adopt chat ${id}: ${err.message}`);
+    } finally {
+      creating.delete(id);
+      done();
+    }
+  }
+}
+
+function adoptOnceConnected(manager) {
+  const run = () => adoptRunningChats(manager).catch((err) => logger.warn(`[ai] adopting running chats failed: ${err.message}`));
+  if (daemonClient.isConnected()) run();
+  else {
+    let ran = false;
+    daemonClient.on("connected", () => { if (!ran) { ran = true; run(); } });
+  }
+}
+
 // Ack order: rebuild from the CLI transcript first, then metadata into the surviving log — reversed, F5 loses restored turns or the catalog.
 async function doorSession(session, engine = session.engine) {
   // Live events since the last rebuild are already in the log — only a stale one needs it.
@@ -220,7 +257,7 @@ export function publicSession(session) {
   const { events, hasMore, fromSeq, pinnedSeq } = replayWindow(session.history, AI_REPLAY_BYTES);
   return {
     events,
-    hasMore,
+    hasMore: hasMore || Boolean(session.hasOlder),
     // Set when the window leads with the last prompt ahead of a gap: paging starts at fromSeq.
     ...(pinnedSeq != null ? { pinnedSeq, fromSeq } : {}),
     isTurnRunning: session.isTurnRunning,
@@ -355,6 +392,7 @@ export function setupAiHandlers(socket, io, manager = globalAiManager) {
         broadcastSessionTasks(io, sessionId, manager.getSession(sessionId));
       }
     });
+    adoptOnceConnected(manager);
   }
 
   // Fallback for tests or direct socket mocking

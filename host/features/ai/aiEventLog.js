@@ -67,10 +67,10 @@ export function capEvent(event, data) {
 }
 
 // Snapshot seqs can repeat or run backwards; the client's scroll-up stops at the first one, so renumber on load.
-export function renumber(events) {
+export function renumber(events, base = 0) {
   return (events || []).map((ev, i) => {
-    if (ev.seq === i + 1) return ev;
-    const next = { ...ev, seq: i + 1 };
+    if (ev.seq === base + i + 1) return ev;
+    const next = { ...ev, seq: base + i + 1 };
     // A merged stream record's run position indexes the numbering that just ended —
     // unknown now, so force the client's overlap check to treat it as straddling.
     if (next._fromSeq != null) next._fromSeq = 0;
@@ -86,21 +86,51 @@ export function capLog(events) {
   });
 }
 
-/** What an event is matched by across two readings of one conversation. */
-export const eventAnchor = (ev) => (ev ? { event: ev.event, sig: stableJson(ev.data) } : null);
+// Task records only the live stream carries.
+export const LIVE_TASK_EVENTS = new Set(["task_started", "task_updated", "task_notification", "background_tasks_changed"]);
+// The events both a live log and a transcript rebuild hold; the rest exists on one side only.
+const SHARED_EVENTS = new Set(["user_message", "delta", "thinking", "tool_start", "tool_result", "diff", "turn_complete"]);
+// A live turn's end carries stats the transcript never had.
+const matchKey = (ev) => (ev.event === "turn_complete" ? ev.event : `${ev.event}${stableJson(ev.data)}`);
+const isChild = (ev) => ev.event === "tool_child" || ev.event === "tool_result_child";
+
+/** Where a log stands: its last prompt, how many shared events follow it, and the last of them. */
+export function logProbe(history) {
+  const shared = history.filter((ev) => SHARED_EVENTS.has(ev.event));
+  const u = shared.findLastIndex((ev) => ev.event === "user_message");
+  // Nothing in it the transcript could hold too: the whole tail is news.
+  if (u === -1) return shared.length || history.some((ev) => ev.event === "cli_event" && !LIVE_TASK_EVENTS.has(ev.data?.subtype)) ? null : { empty: true };
+  const after = shared.slice(u + 1);
+  const key = after.length ? matchKey(after.at(-1)) : null;
+  return {
+    text: shared[u].data?.text ?? "", at: shared[u].data?.at ?? null,
+    count: after.length, key, nth: after.filter((ev) => matchKey(ev) === key).length
+  };
+}
 
 /**
- * The events of a rebuilt `log` that a session holding `have` events ending at `anchor` missed.
- * null: nothing to add — the log is not longer, or the two drifted and a reload owns replacing it.
+ * The events of a rebuilt log that the log behind `probe` missed, or null: nothing to add, or
+ * the two drifted and a reload owns replacing the log.
  */
-export function missedEvents(log, have, anchor) {
-  if (!log || log.length <= have) return null;
-  if (!anchor) return log;
-  for (let i = log.length - 1; i >= 0; i--) {
-    if (log[i].event === anchor.event && stableJson(log[i].data) === anchor.sig) {
-      const extra = log.slice(i + 1);
-      return extra.length ? extra : null;
-    }
+export function missedEvents(events, probe) {
+  if (!events?.length || !probe) return null;
+  if (probe.empty) return events;
+  const main = events.filter((ev) => !isChild(ev));
+  const u = main.findLastIndex((ev) => ev.event === "user_message" && ev.data?.text === probe.text
+    && (probe.at == null || ev.data.at == null || ev.data.at === probe.at));
+  if (u === -1) return null;
+  const sharedAfter = [];
+  for (let i = u + 1; i < main.length; i++) if (SHARED_EVENTS.has(main[i].event)) sharedAfter.push(i);
+  if (sharedAfter.length <= probe.count) return null;
+  let from = u + 1;
+  if (probe.key) {
+    let left = probe.nth;
+    const hit = sharedAfter.find((i) => matchKey(main[i]) === probe.key && --left === 0);
+    if (hit === undefined) return null;
+    from = hit + 1;
   }
-  return null;
+  const extra = main.slice(from);
+  const calls = new Set(extra.filter((ev) => ev.event === "tool_start").map((ev) => ev.data?.id));
+  for (const ev of events) if (isChild(ev) && calls.has(ev.data?.parentToolUseId)) extra.push(ev);
+  return extra.length ? extra : null;
 }

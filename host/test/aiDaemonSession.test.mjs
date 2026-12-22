@@ -114,7 +114,8 @@ test("a hydrate ack ships a tail and says there is more — that is what arms sc
 test("one door reads the CLI's store, and nothing asks whether the log looks thin", () => {
   const SESSION = fs.readFileSync(path.join(root, "host/features/ai/aiSession.js"), "utf8");
   assert.match(SESSION, /_rebuildFromStore\(sessionId, leafOverride = null\) \{/);
-  assert.match(SESSION, /events: bundle\.events\?\.length \? renumber\(capLog\(bundle\.events\)\) : null,/);
+  assert.match(SESSION, /if \(this\.engine === AI_ENGINES\.CLAUDE\) return tailBundle\(/);
+  assert.match(SESSION, /events: bundle\?\.events\?\.length \? capLog\(bundle\.events\) : null,/);
   assert.ok(!SESSION.includes("isFullerLog"), "the thin-log rule must be gone, not renamed");
   assert.doesNotMatch(SESSION, /recoveredTurns > snapTurns/);
   assert.doesNotMatch(SESSION, /turns > known/);
@@ -127,7 +128,7 @@ test("an ack is rebuilt, then described — in that order, from one place", () =
   const door = SOCKET.slice(SOCKET.indexOf("function doorSession("));
   const body = door.slice(0, door.indexOf("\n}"));
   assert.ok(
-    body.indexOf("session.refreshFromStore()") < body.indexOf("emitConnectMetadata("),
+    body.indexOf("session.catchUpFromStore()") < body.indexOf("emitConnectMetadata("),
     "the rebuild must precede the metadata it would otherwise throw away"
   );
   assert.equal((SOCKET.match(/\.\.\.(?:await )?doorSession\(/g) || []).length, 3, "three doors, one builder");
@@ -216,7 +217,7 @@ test("every payload-bearing event is capped before it enters the re-serialized l
   // The rebuild caps what it adopts — one read of the store serves both readers, so the
   // events arrive under the bundle rather than a bare `recovered` array.
   assert.match(SESSION, /capLog\(bundle\.events\)/);
-  assert.match(SESSION, /renumber\(capLog\(merged\)\)/);
+  assert.match(SESSION, /renumber\(capLog\(merged\), older \? AI_TAIL_SEQ_BASE : 0\)/);
 });
 
 // ── Reducer coverage ──

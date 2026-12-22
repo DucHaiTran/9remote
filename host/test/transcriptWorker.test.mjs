@@ -54,9 +54,9 @@ test("identical asks in flight share one answer", async () => {
 
 test("an id that leaves the projects dir reads nothing", async () => {
   fs.writeFileSync(path.join(home, "secret.jsonl"), JSON.stringify(turn(0)[0]) + "\n");
-  const { events } = await transcriptReader.bundle({ cwd: CWD, id: "../../../secret" });
-  assert.equal(events, null);
-  assert.equal(await transcriptReader.missedEvents({ cwd: CWD, id: "../../../secret", have: 0, anchor: null }), null);
+  assert.equal((await transcriptReader.tail({ cwd: CWD, id: "../../../secret" })).events, null);
+  assert.equal(await transcriptReader.catchUp({ cwd: CWD, id: "../../../secret", probe: { empty: true } }), null);
+  assert.deepEqual((await transcriptReader.olderPage({ cwd: CWD, id: "../../../secret", at: { end: 9, branch: { mode: "all" } } })).events, []);
 });
 
 test("a prepared restore builds the same log as the constructor's own read", async () => {
@@ -70,9 +70,6 @@ test("a prepared restore builds the same log as the constructor's own read", asy
 test("catch-up appends only the missed turn, with fresh seqs in the same epoch", async () => {
   const file = write("miss", 3);
   const s = session("miss");
-  // Memory stopped mid-answer: every turn-end looks alike, so the anchor is the reply before it.
-  s.history.pop();
-  s.seqCounter -= 1;
   const { logEpoch } = s;
   const before = s.history.length;
   append(file, 3);
@@ -93,17 +90,88 @@ test("a live event during the read wins over the stale answer", async () => {
   assert.deepEqual(prompts(s), ["q0", "q1", "q2", "live"]);
 });
 
+test("a running turn is left to the live stream", async () => {
+  const file = write("running", 2);
+  const s = session("running");
+  append(file, 2);
+  s.isTurnRunning = true;
+  assert.equal(await s.catchUpFromStore(), false);
+});
+
+const pad = "x".repeat(20_000);
+const pageAll = async (s, bytes = 32 * 1024) => {
+  const seen = [];
+  let before = s.history[0].seq;
+  for (let i = 0; i < 2000; i++) {
+    const { events, hasMore } = await s.olderEvents(before, bytes);
+    if (!events.length) break;
+    seen.unshift(...events);
+    before = events[0].seq;
+    if (!hasMore) break;
+  }
+  return seen;
+};
+const text = (events) => events.filter((e) => e.event === "user_message").map((e) => e.data.text);
+const names = (n) => Array.from({ length: n }, (_, i) => `q${i}`);
+
+test("a long conversation opens on its end and scrolls to its first prompt without a hole", async () => {
+  write("long", 600, pad);
+  const s = session("long", await prepareRestore("s-long", "claude", CWD, { cliSessionId: "long" }));
+  assert.ok(s.history.length < 400, `opened with ${s.history.length} events`);
+  assert.equal(s.hasOlder, true);
+  const older = await pageAll(s);
+  assert.deepEqual(text([...older, ...s.history]), names(600));
+  const seqs = [...older, ...s.history].map((e) => e.seq);
+  assert.ok(seqs.every((q, i) => i === 0 || q === seqs[i - 1] + 1), "seqs run on across pages");
+  assert.ok(seqs[0] > 0);
+});
+
+test("a log that shed its head finds the dropped turns in the transcript", async () => {
+  const file = write("shed", 300, pad);
+  const s = session("shed", await prepareRestore("s-shed", "claude", CWD, { cliSessionId: "shed" }));
+  for (let i = 300; i < 2300; i++) {
+    fs.appendFileSync(file, turn(i, "y").map((r) => JSON.stringify(r)).join("\n") + "\n");
+    s.emitNormalized("user_message", { text: `q${i}` });
+    s.emitNormalized("delta", { text: `r${i}y` });
+    s.history.push({ seq: ++s.seqCounter, event: "turn_complete", data: { stats: {} } });
+  }
+  assert.ok(s.history.length <= 5001);
+  assert.equal(s.history[0].event, "user_message");
+  assert.deepEqual(text([...await pageAll(s), ...s.history]), names(2300));
+});
+
+test("a rewound branch stays out of the pages, and turns above a compaction stay in", async () => {
+  const lines = Array.from({ length: 400 }, (_, i) => turn(i, pad)).flat();
+  // q100…q149 were rewound away: q150 answers a99. q300 follows a compaction, which starts a new chain.
+  lines[300].parentUuid = "a99";
+  lines[600].parentUuid = null;
+  lines.push({ type: "last-prompt", leafUuid: "a399" });
+  fs.writeFileSync(path.join(dir, "branch.jsonl"), lines.map((r) => JSON.stringify(r)).join("\n") + "\n");
+  const { readTranscript, liveTurns, buildClaudeEvents } = await import("../features/ai/claudeTranscript.js");
+  const { records } = readTranscript(path.join(dir, "branch.jsonl"));
+  const whole = text(buildClaudeEvents(path.join(dir, "branch.jsonl"), records, liveTurns(records), 1));
+  const s = session("branch", await prepareRestore("s-branch", "claude", CWD, { cliSessionId: "branch" }));
+  assert.deepEqual(text([...await pageAll(s), ...s.history]), whole);
+  assert.deepEqual((await transcriptReader.rewindPoints({ id: "branch" })).map((p) => p.text), whole);
+});
+
+test("the index of a rewritten transcript starts over", async () => {
+  const file = write("rewrite", 6);
+  assert.equal((await transcriptReader.rewindPoints({ id: "rewrite" })).length, 6);
+  fs.writeFileSync(file, [...turn(0, "other"), ...turn(1, "z".repeat(5000))].map((r) => JSON.stringify(r)).join("\n") + "\n");
+  assert.equal((await transcriptReader.rewindPoints({ id: "rewrite" })).length, 2);
+});
+
 test("a large transcript does not hold the event loop", async () => {
   write("big", 400, "x".repeat(100_000));
-  const s = session("miss");
+  const s = new AiSession({ id: "s-big", engine: "claude", cwd: CWD, options: { mock: true } });
   s.cliSessionId = "big";
-  s.history = [];
   // Warm the thread up so its start is not what is measured.
   await transcriptReader.rewindPoints({ id: "same" });
   const lag = monitorEventLoopDelay({ resolution: 5 });
   lag.enable();
   await Promise.all([s.catchUpFromStore(), transcriptReader.rewindPoints({ id: "big" }), transcriptReader.usage({ id: "big" })]);
   lag.disable();
-  assert.equal(prompts(s).length, 400);
+  assert.ok(prompts(s).length > 0);
   assert.ok(lag.max / 1e6 < 100, `event loop held ${Math.round(lag.max / 1e6)} ms`);
 });

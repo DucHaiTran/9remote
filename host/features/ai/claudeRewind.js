@@ -23,6 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CLAUDE_SESSION_ID_RE, isTypedTurn, textOf, liveTranscript } from "./claudeTranscript.js";
 import { findTranscript, transcriptCodeMode } from "./claudeSessionFile.js";
+import { forEachRecord, indexOf } from "./transcriptIndex.js";
 import { PROMPT_TEXT_MAX } from "./constants.js";
 
 export { findTranscript, transcriptCodeMode };
@@ -46,39 +47,18 @@ export { findTranscript, transcriptCodeMode };
  */
 export function listRewindPoints(cliSessionId) {
   const file = findTranscript(cliSessionId);
-  if (!file) return [];
-  const { records, live } = liveTranscript(file);
-  return rewindPointsOf(records, live);
-}
-
-/** The rewind points of an already-parsed transcript. */
-export function rewindPointsOf(records, live) {
-  const points = [];
-  for (const record of records) {
-    if (!record?.uuid || !isTypedTurn(record)) continue;
-    if (live && !live.has(record.uuid)) continue;
-    points.push({
-      messageId: record.uuid,
-      text: textOf(record).slice(0, 200),
-      at: record.timestamp ? Date.parse(record.timestamp) || null : null,
-      createdAt: record.timestamp || null
-    });
-  }
-  return points;
+  return file ? indexOf(file).points() : [];
 }
 
 /** The full text of one typed turn (the rewind list carries only its first 200 chars). */
 export function promptText(cliSessionId, messageId) {
   const file = findTranscript(cliSessionId);
   if (!file || typeof messageId !== "string" || !messageId) return null;
-  const { lines } = liveTranscript(file);
-  for (const line of lines) {
-    if (!line.includes(messageId)) continue;
-    let record;
-    try { record = JSON.parse(line); } catch { continue; }
-    if (record.uuid === messageId && isTypedTurn(record)) return textOf(record).slice(0, PROMPT_TEXT_MAX);
-  }
-  return null;
+  let text = null;
+  forEachRecord(file, 0, fs.statSync(file).size, (record) => {
+    if (record.uuid === messageId && isTypedTurn(record)) text = textOf(record).slice(0, PROMPT_TEXT_MAX);
+  });
+  return text;
 }
 
 /**

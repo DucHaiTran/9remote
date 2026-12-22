@@ -105,7 +105,7 @@ await test("a door read heals missed events quietly — no reset, no broadcast",
   s._rebuildFromStore = () => ({
     events: [
       { event: "user_message", data: { text: "a" } },
-      { event: "message", data: { text: "missed" } }
+      { event: "delta", data: { text: "missed" } }
     ]
   });
   const epochBefore = s.logEpoch;
@@ -121,7 +121,7 @@ await test("a door read never shrinks the log when the transcript lags", () => {
   const { s, emitted } = makeSession();
   seed(s, [
     { event: "user_message", data: { text: "a" } },
-    { event: "message", data: { text: "live-tail" } }
+    { event: "delta", data: { text: "live-tail" } }
   ]);
   s.cliSessionId = "t-1";
   s._rebuildFromStore = () => ({ events: [{ event: "user_message", data: { text: "a" } }] });
