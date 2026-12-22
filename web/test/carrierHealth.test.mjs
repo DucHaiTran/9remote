@@ -146,6 +146,16 @@ test("new speed estimates keep the socket; a new kind of link re-dials it", asyn
   assert.deepEqual(pm.retried, ["net-change"]);
 });
 
+test("a speed estimate that changes because the host went quiet keeps the socket", async (t) => {
+  clock(t);
+  const until = Date.now() + 12000;
+  const ws = lane("ws", () => Date.now() > until), pm = makePm({ ws });
+  const w = attachWatchers(pm);
+  t.after(() => w.detach());
+  for (let i = 0; i < 5; i++) { listeners.change(); await pass(3000); }
+  assert.deepEqual([pm.retried, ws.retries], [[], []]);
+});
+
 test("a new tunnel URL leaves a LAN socket alone", () => {
   const ws = lane("ws", () => true, { connectionMode: "local" }), pm = makePm({ ws });
   pm._auth = { tunnelUrl: "https://old" };

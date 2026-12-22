@@ -20,7 +20,7 @@ export function judgeMisses({ misses, inboundSince = false, otherAlive = null, i
   return misses >= RTT_PROBE.quietMissesBeforeRedial ? VERDICT.dead : VERDICT.quiet;
 }
 
-export const lastAliveAt = (adapter) => Math.max(adapter?.lastInboundAt ?? 0, adapter?.lastMsgAt ?? 0);
+const lastAliveAt = (adapter) => Math.max(adapter?.lastInboundAt ?? 0, adapter?.lastMsgAt ?? 0);
 
 export async function iceTraffic(adapter) {
   const pc = adapter?._pc;

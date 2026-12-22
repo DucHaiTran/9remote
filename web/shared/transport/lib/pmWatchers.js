@@ -4,7 +4,7 @@ import { STREAM_EVENTS } from "../seqStream";
 import { debugLog } from "@/shared/utils/debugLog";
 import { termLog } from "@/shared/utils/termLog";
 import { selectedIceTraffic } from "./controlRouting";
-import { createHealthTick, iceTraffic, lastAliveAt } from "./carrierHealth";
+import { createHealthTick, iceTraffic } from "./carrierHealth";
 
 // Watchers for tab visibility/freeze and network handover to trigger RTC recovery.
 // Coalesces rapid visibility/resume/online events into a single recovery pass.
@@ -156,20 +156,13 @@ export function attachWatchers(pm) {
       else pm._restartRtc("net-change");
     }, NET_RECOVERY.debounceMs);
   };
-  // Chrome fires "change" for every new speed estimate too. Only a new kind of link is a
-  // handover; otherwise ask the tunnel socket and re-dial it if it stays silent.
+  // Chrome fires "change" for every new speed estimate too, and a host that goes quiet is enough to
+  // cause one. Only a new kind of link is a handover; the health loop judges everything else.
   const connectionHandler = () => {
     const type = navigator.connection?.type;
-    if (type !== netType) { netType = type; handover(); return; }
-    clearTimeout(pm._netProbeTimer);
-    pm._netProbeTimer = setTimeout(async () => {
-      const ws = pm._adapters.get("ws");
-      if (!ws?.ready || document.visibilityState === "hidden") return;
-      const sentAt = Date.now();
-      if (await probeAdapter(pm, ws, "net-estimate") !== false) return;
-      if (!ws.ready || lastAliveAt(ws) > sentAt) return;
-      if (await probeAdapter(pm, ws, "net-estimate-2") === false && ws.ready && (ws.lateRttAt ?? 0) < sentAt) ws.retryNow?.("net-estimate");
-    }, NET_RECOVERY.debounceMs);
+    if (type === netType) return;
+    netType = type;
+    handover();
   };
   window.addEventListener("online", handover);
   navigator.connection?.addEventListener?.("change", connectionHandler);
@@ -188,7 +181,6 @@ export function attachWatchers(pm) {
       document.removeEventListener("freeze", freezeHandler);
       window.removeEventListener("online", handover);
       navigator.connection?.removeEventListener?.("change", connectionHandler);
-      clearTimeout(pm._netProbeTimer);
       clearTimeout(pm._netDebounceTimer);
       pm._netDebounceTimer = null;
       clearTimeout(pm._resumeCoalesceTimer);
