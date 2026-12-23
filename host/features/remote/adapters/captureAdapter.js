@@ -21,7 +21,8 @@ export async function initCapture(robot) {
   robotRef = robot;
   // Pre-warm node-screenshots if selected
   if (REMOTE_CONFIG.pipeline.captureLib === "nodeScreenshots") {
-    await getMonitor();
+    // No display at start (X down, wrong DISPLAY) is not fatal: each capture asks again.
+    await getMonitor().catch((e) => log.warn(`screen capture not ready: ${e.message}`));
   }
   // Win-only GPU resize accelerator. Lazy/background: a failure here MUST NOT
   // break startup — compressTileImage falls back to sharp when getGpuResize()
