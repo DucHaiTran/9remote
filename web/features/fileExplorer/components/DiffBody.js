@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Diff2HtmlUI } from "diff2html/lib/ui/js/diff2html-ui-slim.js";
-import "diff2html/bundles/css/diff2html.min.css";
+import { useEffect, useMemo, useState } from "react";
+import { SideBySideDiff } from "@/features/workspace/lazyPanels";
 import { DIFF_SIDE_BY_SIDE_BREAKPOINT } from "../constants/fileExplorer.js";
 import { parseUnifiedDiff } from "../lib/unifiedDiff";
 
@@ -24,33 +23,10 @@ export default function DiffBody({ diff, compact = false, className = "" }) {
   }, [compact]);
   const sideBySide = !compact && wideWindow;
 
-  const containerRef = useCallback((node) => {
-    if (!node || !diff || !sideBySide) return;
-    try {
-      new Diff2HtmlUI(node, diff, {
-        drawFileList: false,
-        matching: "words",
-        outputFormat: "side-by-side",
-        renderNothingWhenEmpty: false
-      }).draw();
-    } catch {
-      // textContent, not innerHTML — the diff carries file contents verbatim.
-      node.replaceChildren(Object.assign(document.createElement("pre"), {
-        className: "text-text-muted p-4",
-        textContent: diff
-      }));
-    }
-  }, [diff, sideBySide]);
-
   const rows = useMemo(() => (sideBySide || !diff ? [] : parseUnifiedDiff(diff)), [sideBySide, diff]);
 
   if (sideBySide) {
-    return (
-      <div
-        ref={containerRef}
-        className={`diff-themed select-text ${compact ? "diff-themed-compact" : "bg-surface rounded"} overflow-hidden text-sm ${className}`}
-      />
-    );
+    return <SideBySideDiff diff={diff} className={className} />;
   }
 
   return (

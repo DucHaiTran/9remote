@@ -35,6 +35,11 @@ const nextConfig = {
   images: {
     unoptimized: true
   },
+  // The default two minutes leaves a screen spinning long after the network has gone.
+  webpack: (config, { isServer }) => {
+    if (!isServer) config.output.chunkLoadTimeout = 30_000;
+    return config;
+  },
   allowedDevOrigins: [
     "*.trycloudflare.com",
     "192.168.*.*",

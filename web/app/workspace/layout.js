@@ -53,19 +53,14 @@ import { useConnectionStore } from "@/shared/stores/connectionStore";
 import { connOf, useAllSessionStatus } from "@/shared/transport/hostConn";
 import { useAttentionCycle } from "@/features/terminal/hooks/useAttentionCycle";
 import { useApiKeyStorage, KEYS_CHANGED_EVENT } from "@/shared/hooks/useApiKeyStorage";
-import RemoteDesktop from "@/features/remote/components/RemoteDesktop";
 import RemoteUnavailable from "@/features/remote/components/RemoteUnavailable";
 import RemoteHostPicker from "@/features/remote/components/RemoteHostPicker";
-import MobileMirror from "@/features/mobile/components/MobileMirror";
-import BrowserPane from "@/features/browser/components/BrowserPane";
 import { useBrowserStore } from "@/shared/stores/browserStore";
 import { BROWSER_OPEN_URL_EVENT } from "@/features/fileExplorer/lib/previewInBrowser";
 import WorkspaceList from "@/features/fileExplorer/components/WorkspaceList";
-import AgentDashboardView from "@/features/session/components/AgentDashboardView";
 import FileExplorer from "@/features/fileExplorer/components/FileExplorer";
-import FileEditor from "@/features/fileExplorer/components/FileEditor";
-import GitPanel from "@/features/fileExplorer/components/GitPanel";
-import FileWorkspaceDesktop from "@/features/fileExplorer/components/FileWorkspaceDesktop";
+import { AgentDashboardView, BrowserPane, FileEditor, FileWorkspaceDesktop, GitPanel, MobileMirror, PRELOAD_ORDER, RemoteDesktop } from "@/features/workspace/lazyPanels";
+import { preloadPanels } from "@/shared/lib/panelLoader";
 import FolderPickerModal from "@/features/terminal/components/FolderPickerModal";
 import CommandPalette from "@/features/fileExplorer/components/CommandPalette";
 import ShortcutsModal from "@/shared/components/ui/ShortcutsModal";
@@ -1086,6 +1081,13 @@ export default function WorkspaceLayout({ children }) {
   // across a transient disconnect (an in-flight self-update), so only its first
   // absence counts as initializing.
   const isInitializing = !hydrated || (!stableBus && !deliberatelyOff);
+
+  // The other screens' code follows once the first one is usable, so it never delays it.
+  const shellReady = !isInitializing && connected && admitted;
+  useEffect(() => {
+    if (!shellReady) return;
+    return preloadPanels(isDesktop ? PRELOAD_ORDER.desktop : PRELOAD_ORDER.mobile);
+  }, [shellReady, isDesktop]);
 
   if (isInitializing) {
     return <ReconnectScreen label={t("workspace.loading")} />;

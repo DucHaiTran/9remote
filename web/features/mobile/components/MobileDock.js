@@ -15,7 +15,7 @@ import { useI18n } from "@/shared/i18n";
 import { vibrate } from "@/shared/utils/vibration";
 import { useTerminalStore } from "@/shared/stores/terminalStore";
 import { useFloatingWindow } from "../hooks/useFloatingWindow";
-import MobileMirror from "./MobileMirror";
+import { MobileMirror } from "@/features/workspace/lazyPanels";
 
 // Edges first, corners last: corners overlap the edge strips and must take the
 // pointer there. Edges are 4px hit targets; corners are 12px, the usual

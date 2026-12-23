@@ -41,6 +41,13 @@ export function usePaneRegistry({ isDesktop, isTerminalView, activeSessionId, cu
     }
   }, [isDesktop]);
 
+  // A pane whose code is still loading has no API yet, so its focus waits for registration.
+  const focusPane = useCallback((sessionId) => {
+    const api = paneApisRef.current[sessionId];
+    if (api) api.focus?.();
+    else pendingFocusSessionRef.current = sessionId;
+  }, []);
+
   const requestFocus = useCallback((sessionId) => {
     if (!isDesktop) return;
     pendingFocusSessionRef.current = sessionId;
@@ -50,11 +57,11 @@ export function usePaneRegistry({ isDesktop, isTerminalView, activeSessionId, cu
         if (inputFocusedRef.current && keyboardTextApiRef.current?.focus) {
           keyboardTextApiRef.current.focus();
         } else {
-          paneApisRef.current[sessionId]?.focus?.();
+          focusPane(sessionId);
         }
       }
     }, 60);
-  }, [isDesktop]);
+  }, [isDesktop, focusPane]);
 
   const handlePasteFallback = useCallback(() => {
     keyboardTextApiRef.current?.openTextPanel?.();
@@ -62,7 +69,6 @@ export function usePaneRegistry({ isDesktop, isTerminalView, activeSessionId, cu
 
   const handleInputFocusChange = useCallback((focused) => { inputFocusedRef.current = focused; }, []);
 
-  const focusPane = useCallback((sessionId) => paneApisRef.current[sessionId]?.focus?.(), []);
   const focusKeyboardInput = useCallback(() => {
     keyboardTextApiRef.current?.focus?.();
   }, []);
@@ -121,11 +127,11 @@ export function usePaneRegistry({ isDesktop, isTerminalView, activeSessionId, cu
       if (inputFocusedRef.current) {
         keyboardTextApiRef.current?.focus?.();
       } else {
-        paneApisRef.current[activeSessionId]?.focus?.();
+        focusPane(activeSessionId);
       }
     }, 60);
     return () => clearTimeout(id);
-  }, [activeSessionId, isDesktop, isTerminalView]);
+  }, [activeSessionId, isDesktop, isTerminalView, focusPane]);
 
   return useMemo(() => ({
     panesContainerRef,

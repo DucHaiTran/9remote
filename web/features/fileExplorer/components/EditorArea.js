@@ -1,5 +1,6 @@
 "use client";
 
+import { holdUnsavedEdits } from "@/shared/lib/unsavedEdits";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FolderOpen } from "@/shared/components/ui/Icon";
 import EditorTabs from "./EditorTabs.js";
@@ -37,8 +38,12 @@ export default function EditorArea({
       e.returnValue = "";
       return "";
     };
+    const release = holdUnsavedEdits();
     window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      release();
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
   }, [dirtyFiles.size]);
 
   const handleDirtyChange = useCallback((path, isDirty) => {

@@ -38,7 +38,7 @@ import { STATUS_BAR_HEIGHT } from "@/shared/constants/layout";
 import { makePanePointerHandlers } from "@/shared/utils/paneActivation";
 import PaneStripButtons from "@/features/terminal/components/PaneStripButtons";
 import NotePanel from "@/features/terminal/components/NotePanel";
-import { OVERLAY_BTN_CLS, OVERLAY_ICON_SM } from "@/features/terminal/components/TerminalPane";
+import { OVERLAY_BTN_CLS, OVERLAY_ICON_SM } from "@/features/terminal/constants/paneOverlay";
 import { useWorkspaceChangedCount } from "@/features/terminal/hooks/useWorkspaceChangedCount";
 import { vibrate } from "@/shared/utils/vibration";
 import {

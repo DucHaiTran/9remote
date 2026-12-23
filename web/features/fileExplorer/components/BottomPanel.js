@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { X, Terminal, Plus } from "@/shared/components/ui/Icon";
 import { vibrate } from "@/shared/utils/vibration";
 import { BOTTOM_PANEL_MIN_HEIGHT, BOTTOM_PANEL_MAX_HEIGHT } from "../constants/fileExplorer.js";
-import TerminalPane from "@/features/terminal/components/TerminalPane";
+import { TerminalPane } from "@/features/workspace/lazyPanels";
 
 export default function BottomPanel({
   height,

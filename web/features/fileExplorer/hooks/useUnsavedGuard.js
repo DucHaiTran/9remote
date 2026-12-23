@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { holdUnsavedEdits } from "@/shared/lib/unsavedEdits";
 
 /**
  * Stands between unsaved edits and anything that would throw them away — closing the
@@ -22,8 +23,12 @@ export function useUnsavedGuard({ dirty, onSave }) {
       e.returnValue = "";
       return "";
     };
+    const release = holdUnsavedEdits();
     window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      release();
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
   }, [dirty]);
 
   // Wrap a leaving action: runs straight away when clean, asks first when not.
