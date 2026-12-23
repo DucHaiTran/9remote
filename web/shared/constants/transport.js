@@ -83,6 +83,15 @@ export const RTC_CONNECT_TIMEOUT_MS = 4000;
 // usable IPv4 one, so the window is sized for that fallback rather than the
 // happy path.
 export const RTC_ICE_TIMEOUT_MS = 15000;
+// How long the LAN dial runs alone before the tunnel is dialled beside it. A LAN answers in
+// tens of milliseconds; an address on another network never answers at all.
+export const LAN_HEAD_START_MS = 1500;
+// The LAN dial goes on beside the tunnel until here, so a slow but living LAN is still used.
+export const LAN_GIVE_UP_MS = 8000;
+// The host drops the tunnel socket the moment the LAN one attaches; our own "connected" for the
+// LAN can arrive just after that, so the drop waits this long before it counts as a lost link.
+export const LAN_TAKEOVER_GRACE_MS = 1000;
+
 // How often the dead-path watch samples getStats() while ICE is in flight. It
 // only ever closes a peer whose pairs have ALL failed, so this is a fast-exit
 // probe, not a second timeout — RTC_ICE_TIMEOUT_MS remains the backstop.

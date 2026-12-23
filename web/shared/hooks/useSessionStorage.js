@@ -87,6 +87,18 @@ export function setAuthData({ apiKey, tunnelUrl, mode = "remote", tempKey = null
   useConnectionStore.getState().setAuthKey(apiKey);
 }
 
+/** Keep the stored address current for the same login; a login changed meanwhile is left alone. */
+export function updateStoredTunnelUrl(apiKey, tunnelUrl) {
+  if (!apiKey || !tunnelUrl) return;
+  // Best-effort: with storage blocked the address is asked for again on the next load.
+  try {
+    if (sessionStorage.getItem("apiKey") === apiKey) sessionStorage.setItem("tunnelUrl", tunnelUrl);
+  } catch {}
+  const remembered = readRemembered();
+  if (remembered?.apiKey !== apiKey) return;
+  try { localStorage.setItem(REMEMBER_STORAGE_KEY, JSON.stringify({ ...remembered, tunnelUrl })); } catch {}
+}
+
 // Type-safe session storage for auth data
 export function useSessionStorage() {
   const getAuth = useCallback(() => {

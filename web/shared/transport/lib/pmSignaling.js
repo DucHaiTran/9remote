@@ -1,5 +1,5 @@
 import { SIGNALING_CONFIG, SIGNALING_ERRORS, ADAPTER_STATE } from "@/shared/constants/transport";
-import { WORKER_API } from "@/shared/constants/API";
+import { WORKER_API, CONNECT_TIMEOUT_MS } from "@/shared/constants/API";
 import { debugLog } from "@/shared/utils/debugLog";
 import { termLog } from "@/shared/utils/termLog";
 
@@ -99,6 +99,16 @@ export function flushSigBuffer(pm) {
   for (const msg of queued) sendSignaling(pm, msg);
 }
 
+/** May the stored address be dialled before the service confirms it? A quick-tunnel name can be
+ * handed to someone else after a restart, so only when the device secret goes out sealed to the
+ * host's pinned key (or none is held) — never as plain text. */
+export async function canDialStoredUrl(pm) {
+  if (!pm._auth.tunnelUrl) return false;
+  const { freshAuth } = await import("../adapters/freshAuth");
+  const auth = await freshAuth({ apiKey: pm._auth.apiKey, tempKey: pm._auth.tempKey || null }, "tunnel");
+  return !auth.keyTail;
+}
+
 /** The cached tunnelUrl may be stale (cloudflared restarted → new trycloudflare
  * URL). Re-fetch the latest from the Worker before connecting. */
 export async function refreshTunnelUrl(pm) {
@@ -111,6 +121,7 @@ export async function refreshTunnelUrl(pm) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ apiKey: pm._auth.apiKey }),
+      signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS)
     });
     if (!res.ok) {
       debugLog("transport", `[pm] refreshTunnelUrl: HTTP ${res.status}`);
@@ -126,6 +137,8 @@ export async function refreshTunnelUrl(pm) {
     debugLog("transport", `[pm] refreshTunnelUrl: got ${data.tunnelUrl} (was ${pm._auth.tunnelUrl})`);
     if (data.tunnelUrl && data.tunnelUrl !== pm._auth.tunnelUrl) {
       pm._auth.tunnelUrl = data.tunnelUrl;
+      // Stored too, so the next page load dials an address that still exists.
+      pm._wsCallbacks.onUrlUpdate?.({ tunnelUrl: data.tunnelUrl });
     }
   } catch (e) {
     debugLog("transport", `[pm] refreshTunnelUrl: error ${e.message}`);

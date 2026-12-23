@@ -11,6 +11,7 @@ const DEFAULT_SOCKET_OPTIONS = {
 /**
  * TunnelAdapter — connects directly to tunnel URL.
  * Simple wrapper: create socket → call onSocket or onFail.
+ * connect() returns a function that stops the dial while it has not settled.
  */
 export class TunnelAdapter {
   constructor({ tunnelUrl, namespace = "", socketOptions = {} }) {
@@ -40,5 +41,10 @@ export class TunnelAdapter {
     let settled = false;
     socket.once("connect", () => { if (settled) return; settled = true; onSocket(socket, mode); });
     socket.once("connect_error", () => { if (settled) return; settled = true; onFail?.(); });
+    return () => {
+      if (settled) return;
+      settled = true;
+      try { socket.disconnect(); } catch {}
+    };
   }
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { useSessionStorage } from "./useSessionStorage";
+import { updateStoredTunnelUrl, useSessionStorage } from "./useSessionStorage";
 import { useDeviceId } from "./useDeviceId";
 import { ProtocolManager } from "@/shared/transport/ProtocolManager";
 import { REMOTE_CONFIG } from "@/features/remote/constants/REMOTE_CONFIG";
@@ -168,6 +168,7 @@ export function useBus(config = {}) {
           useConnectionStore.getState().setConnection({ connected: false });
           onDisconnect?.(reason);
         },
+        onUrlUpdate: ({ tunnelUrl }) => updateStoredTunnelUrl(auth.apiKey, tunnelUrl),
         // Device-approval answer over signaling (no tunnel needed to show the modal)
         onApproval,
         // Worker vouched the host process is down (503 agent-offline)

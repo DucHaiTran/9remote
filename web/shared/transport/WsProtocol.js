@@ -3,7 +3,7 @@ import { TunnelAdapter } from "./adapters/TunnelAdapter";
 import { LocalFirstAdapter } from "./adapters/LocalFirstAdapter";
 import { API_ENDPOINTS, CONNECT_TIMEOUT_MS } from "@/shared/constants/API";
 import { FEATURES, BEHAVIOR } from "@/shared/constants/features";
-import { ADAPTER_STATE, CHANNELS, WS_ZOMBIE_MS, WS_OUTBOUND_STALL_MS } from "@/shared/constants/transport";
+import { ADAPTER_STATE, CHANNELS, WS_ZOMBIE_MS, WS_OUTBOUND_STALL_MS, LAN_TAKEOVER_GRACE_MS } from "@/shared/constants/transport";
 import { debugLog } from "@/shared/utils/debugLog";
 import { termLog } from "@/shared/utils/termLog";
 
@@ -37,6 +37,10 @@ export class WsProtocol extends BaseProtocol {
     this._blocked = false;
     this._updating = false;
     this._connecting = false;
+    this._dialer = null;
+    this._stopDial = null;      // stops the dial in flight, LAN probe included
+    this._dialedUrl = null;
+    this._takeoverTimer = null;
     this._visibilityHandler = null;
     // Engine.IO liveness updated by manager "ping" heartbeat.
     this._lastInboundAt = Date.now();
@@ -109,12 +113,32 @@ export class WsProtocol extends BaseProtocol {
     this._connectInternal();
   }
 
+  /** The address service answered while the stored address was being dialled: use the new one unless we are already in. */
+  useFreshAddress() {
+    if (this._destroyed || this._blocked || this._socket?.connected) return;
+    if (!this._auth.tunnelUrl || this._auth.tunnelUrl === this._dialedUrl) return;
+    termLog("switch", "ws address changed while dialling → redial");
+    this._retrySeq++;
+    clearTimeout(this._retryTimer);
+    this._retryScheduled = false;
+    this._connecting = false;
+    this._connectInternal();
+  }
+
+  _cancelDial() {
+    clearTimeout(this._takeoverTimer);
+    this._takeoverTimer = null;
+    this._stopDial?.();
+    this._stopDial = null;
+  }
+
   /** Dev/test: prevent reconnect attempts. When unblocked, schedule retry immediately. */
   setBlocked(blocked) {
     this._blocked = blocked;
     debugLog("transport", `[ws] blocked=${blocked}`);
     if (blocked) {
       this._cancelRetry();
+      this._cancelDial();
       this._socket?.disconnect();
     } else if (!this._socket?.connected && !this._destroyed) {
       this._connectInternal();
@@ -136,6 +160,7 @@ export class WsProtocol extends BaseProtocol {
     this._destroyed = true;
     this._retrySeq++;
     this._cancelRetry();
+    this._cancelDial();
     clearTimeout(this._zombieWatchdogTimer);
     clearTimeout(this._outboundWatchdogTimer);
     this._removeNetworkListeners();
@@ -197,6 +222,8 @@ export class WsProtocol extends BaseProtocol {
       return;
     }
     this._connecting = true;
+    this._cancelDial();
+    this._dialedUrl = this._auth.tunnelUrl;
     // Clear connecting flag after grace window if iOS suspends mid-connect.
     clearTimeout(this._connectingTimer);
     this._connectingTimer = setTimeout(() => { this._connecting = false; }, RETRY.interval);
@@ -213,11 +240,20 @@ export class WsProtocol extends BaseProtocol {
       ? new LocalFirstAdapter({ ...adapterConfig, localIp: this._auth.localIp })
       : new TunnelAdapter(adapterConfig);
 
-    adapter.connect({
+    this._dialer = adapter;
+    this._stopDial = adapter.connect({
       onSocket: (socket, mode) => {
         this._connecting = false;
         clearTimeout(this._connectingTimer);
-        if (this._socket?.connected && this._socket !== socket) { try { socket.disconnect(); } catch {} return; }
+        clearTimeout(this._takeoverTimer);
+        this._takeoverTimer = null;
+        const previous = this._socket !== socket ? this._socket : null;
+        if (previous?.connected) {
+          if (mode !== "local" || this._connectionMode === "local") { try { socket.disconnect(); } catch {} return; }
+          termLog("switch", "ws LAN answered after the tunnel → move to LAN");
+          this._detachSocketEvents();
+          this._setState(ADAPTER_STATE.degraded);
+        }
         this._connectionMode = mode;
         this._socket = socket;
         this._openedAt = Date.now();
@@ -229,6 +265,7 @@ export class WsProtocol extends BaseProtocol {
         debugLog("transport", `[ws] connect mode=${mode}`);
         termLog("switch", `ws open mode=${mode}`);
         this._setState(ADAPTER_STATE.open);
+        if (previous) { try { previous.disconnect(); } catch {} }
       },
       onFail: () => {
         this._connecting = false;
@@ -241,12 +278,24 @@ export class WsProtocol extends BaseProtocol {
 
   _attachSocketEvents(socket) {
     socket.on("disconnect", (reason) => {
+      // A socket already replaced says nothing about the live one.
+      if (this._socket && this._socket !== socket) return;
       debugLog("transport", `[ws] disconnect reason=${reason}`);
       termLog("switch", `ws disconnect reason=${reason}`);
       this._setState(ADAPTER_STATE.degraded);
-      if (!this._destroyed) this._forceReconnect();
+      if (this._destroyed) return;
+      if (reason === "io server disconnect" && this._dialer?.lanPending) {
+        clearTimeout(this._takeoverTimer);
+        this._takeoverTimer = setTimeout(() => {
+          this._takeoverTimer = null;
+          if (!this._socket?.connected) this._forceReconnect();
+        }, LAN_TAKEOVER_GRACE_MS);
+        return;
+      }
+      this._forceReconnect();
     });
     socket.on("connect_error", (err) => {
+      if (this._socket && this._socket !== socket) return;
       debugLog("transport", `[ws] connect_error ${err?.message || err}`);
       this._setState(ADAPTER_STATE.degraded);
       this._forceReconnect();

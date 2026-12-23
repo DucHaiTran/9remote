@@ -11,7 +11,7 @@ import { nextRestartStep, restartTimerAction, restartRtcAction, peerDeadline } f
 import { attachWatchers, kickWsZombie } from "./lib/pmWatchers";
 import { handleWsStateChange, handleRtcStateChange } from "./lib/adapterStateHandlers";
 import { buildConfig, initialState, createIntakeFor } from "./lib/pmConfig";
-import { initSignalingClient, handleApprovalSignal, onSignalingReady, sendSignaling, flushSigBuffer, refreshTunnelUrl } from "./lib/pmSignaling";
+import { initSignalingClient, handleApprovalSignal, onSignalingReady, sendSignaling, flushSigBuffer, refreshTunnelUrl, canDialStoredUrl } from "./lib/pmSignaling";
 import { sendControl, flushBuffer, dispatch, onBinary, scheduleAckTimeout, sendStreamEvent, sendOn } from "./lib/pmMessaging";
 import { handleDeviceAuthEvent, maybeSendTailProof, DEVICE_AUTH_EVENTS } from "./lib/deviceTrust";
 
@@ -126,16 +126,26 @@ export class ProtocolManager {
 
   async _startWsFallback() {
     if (this._adapters.has("ws") || this._sigDestroyed || this._adapters.get("rtc")?.isLoopback) return;
-    termLog("switch", "ws-fallback: start (refresh url)");
-    // Re-fetch latest tunnelUrl from Worker in case cloudflared restarted.
-    await this._refreshTunnelUrl();
+    // Ask for the latest tunnelUrl (cloudflared may have restarted) without holding the stored one back.
+    const refreshed = this._refreshTunnelUrl();
+    const eager = await this._canDialStoredUrl();
+    termLog("switch", `ws-fallback: start (${eager ? "stored url now, refresh beside it" : "refresh url first"})`);
+    if (!eager) await refreshed;
     if (this._adapters.has("ws") || this._sigDestroyed || this._adapters.get("rtc")?.isLoopback) {
       termLog("switch", "ws-fallback: aborted (destroyed, loopback or already attached)");
       return;
     }
     termLog("switch", "ws-fallback: connecting");
     this._instantiate("ws");
-    this._adapters.get("ws")?.connect(this._buildCtx("ws"));
+    const ws = this._adapters.get("ws");
+    ws?.connect(this._buildCtx("ws"));
+    if (!eager) return;
+    await refreshed;
+    if (this._adapters.get("ws") === ws) ws?.useFreshAddress?.();
+  }
+
+  _canDialStoredUrl() {
+    return canDialStoredUrl(this);
   }
 
   async _refreshTunnelUrl() {
@@ -152,6 +162,8 @@ export class ProtocolManager {
     if (!Adapter) return;
     const inst = new Adapter();
     inst.on("stateChange", (state) => {
+      // A replaced carrier finishes dying after its successor has started.
+      if (this._adapters.get(id) !== inst) return;
       if (id === "rtc" && state === ADAPTER_STATE.closed) this._rtcPrevClose = inst.closeReason || "closed";
       this._onAdapterStateChange(id, state);
     });
@@ -248,10 +260,19 @@ export class ProtocolManager {
     if (action === "start-fresh") { termLog("switch", "restartRtc: no rtc → startSecondary"); this._startSecondaryAdapters(); return; }
     termLog("switch", "restartRtc: tear down + renegotiate");
     debugLog("transport", "[pm] ws reconnected → restart rtc");
-    try { rtc.disconnect(`restart:${reason}`); } catch {}
+    this._dropRtc(rtc, `restart:${reason}`);
+    this._startSecondaryAdapters();
+  }
+
+  // Take the RTC adapter down for a caller that starts the next one itself: its close must not
+  // also arm a retry, or two restarts race and the ladder climbs twice per failure.
+  _dropRtc(rtc, reason) {
+    this._disarmRestart();
+    this._rtcReplacing = true;
+    try { rtc.disconnect(reason); } catch (err) { termLog("switch", `rtc teardown failed: ${err.message}`); }
+    this._rtcReplacing = false;
     this._adapters.delete("rtc");
     this._rtcSignalingHandler = null;
-    this._startSecondaryAdapters();
   }
 
   // Bypass open/connecting guard when resume probe confirms DC is dead.
@@ -259,11 +280,7 @@ export class ProtocolManager {
     termLog("switch", `forceRestartRtc CALLED by=${reason}`);
     this._rtcWhy = `force:${reason}`;
     const rtc = this._adapters.get("rtc");
-    if (rtc) {
-      try { rtc.disconnect(`force:${reason}`); } catch {}
-      this._adapters.delete("rtc");
-      this._rtcSignalingHandler = null;
-    }
+    if (rtc) this._dropRtc(rtc, `force:${reason}`);
     if (this._rtcGivenUp) {
       termLog("switch", "forceRestartRtc: torn down, no renegotiate (hard NAT)");
       return;
@@ -546,9 +563,7 @@ export class ProtocolManager {
           return;
         }
         if (action === "teardown") {
-          try { rtc.disconnect(`rung-${this._rtcRestartAttempts}-teardown`); } catch {}
-          this._adapters.delete("rtc");
-          this._rtcSignalingHandler = null;
+          this._dropRtc(rtc, `rung-${this._rtcRestartAttempts}-teardown`);
         }
       }
       this._restartRtc(`rung-${this._rtcRestartAttempts}`);
