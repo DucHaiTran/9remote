@@ -184,7 +184,7 @@ export const AiTurn = memo(function AiTurn({
     return null;
   }, [rows]);
   return (
-    <div className="my-1">
+    <div className="my-1" data-turn-rows>
       {blocks.map((b) => {
         if (b.type !== "steps") {
           // Prose sits outside the rail: it is the agent talking to the reader, not a

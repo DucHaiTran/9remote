@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from "react";
+import { flushSync } from "react-dom";
 import { useAiStore } from "@/shared/stores/aiStore";
 import { useConnectionStore } from "@/shared/stores/connectionStore";
 import { useLiveSessionIds } from "@/shared/transport/hostConn";
@@ -23,7 +24,8 @@ import { useWorkspaceGit } from "@/features/terminal/hooks/useWorkspaceGit";
 import { OPEN_SESSION_EVENT } from "@/features/terminal/constants/terminalConfig";
 import { shortenHomePath } from "@/features/terminal/lib/workspaceGrouping";
 import { PAGE_BUDGET_BYTES, MAX_MOUNTED_BYTES, MAX_AUTO_PAGES, windowTop, opensMidTurn, estimateMessageBytes } from "../lib/messageWindow";
-import { anchorFrom, anchoredScrollTop, AT_BOTTOM_PX } from "../lib/scrollAnchor";
+import { groupTurns, mountIndex, nextMountIndex } from "../lib/mountSteps";
+import { anchorFrom, anchorNodes, anchoredScrollTop, AT_BOTTOM_PX } from "../lib/scrollAnchor";
 import { formatMegabytes, formatUsd } from "@/shared/utils/formatters";
 import SessionIdLine from "@/shared/components/ui/SessionIdLine";
 
@@ -31,18 +33,10 @@ const EMPTY_MESSAGES = [];
 // Ring on the prompt bubble an outline jump landed on.
 const JUMP_FLASH_CLS = ["ring-2", "ring-brand-500/60", "rounded-brand"];
 
-// Hold element directly: React reconciles by key so the node survives prepend.
-const measure = (el, node) => {
-  if (!el || !node) return null;
-  // Content coordinates survive correction; offsetTop is vulnerable to positioned ancestors.
-  const content = el.getBoundingClientRect();
-  return {
-    scrollTop: el.scrollTop,
-    scrollHeight: el.scrollHeight,
-    clientHeight: el.clientHeight,
-    nodeTop: node.getBoundingClientRect().top - content.top + el.scrollTop
-  };
-};
+const scrollBox = (el, nodeTop) => ({ scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, nodeTop });
+
+// Content coordinates survive correction; offsetTop is vulnerable to positioned ancestors.
+const contentTop = (el, node) => node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
 
 const RECENT_SESSIONS = 8;
 const LOAD_MORE_THRESHOLD_PX = 120;
@@ -429,9 +423,9 @@ export const AiMessagesList = memo(function AiMessagesList({
   const isAtBottomRef = useRef(true);
   const scrollTimerRef = useRef(null);
   const followTimerRef = useRef(null);
-  // Anchor holds DOM element across await because React key reconciliation preserves the node.
-  const topRef = useRef(null);
-  // Pending scroll correction armed by handleLoadMore, applied in useLayoutEffect.
+  // The page being mounted was asked for by the pane itself, not by the reader.
+  const autoFillRef = useRef(false);
+  // Pending scroll correction armed before each mount step, applied in useLayoutEffect.
   const anchorRef = useRef(null);
   // Timestamp of last page fetch for cooldown gating.
   const pageAtRef = useRef(0);
@@ -458,6 +452,8 @@ export const AiMessagesList = memo(function AiMessagesList({
   // The mounted window's top, kept across renders so appends never move it: recomputing it
   // from the newest message each render slid it down, hiding turns already shown.
   const [topId, setTopId] = useState(place?.topId ?? null);
+  // While a page of older messages is mounted step by step, the message the list starts at.
+  const [fillId, setFillId] = useState(null);
   // How many open-time pages this session has already pulled, and for which session — a
   // pane repointed at another chat starts its budget over.
   const autoPagedRef = useRef({ sessionId: null, n: 0 });
@@ -472,6 +468,7 @@ export const AiMessagesList = memo(function AiMessagesList({
     windowSessionRef.current = sessionId;
     setVisibleBytes(PAGE_BUDGET_BYTES);
     setTopId(null);
+    setFillId(null);
     anchorRef.current = null;
   }, [sessionId]);
 
@@ -482,7 +479,9 @@ export const AiMessagesList = memo(function AiMessagesList({
   );
   useEffect(() => { setTopId(nextTopId); }, [nextTopId]);
 
-  const visibleMessages = hiddenCount > 0 ? messages.slice(hiddenCount) : messages;
+  const mountedFrom = mountIndex(messages, fillId, hiddenCount);
+  const filling = mountedFrom > hiddenCount;
+  const visibleMessages = useMemo(() => (mountedFrom > 0 ? messages.slice(mountedFrom) : messages), [messages, mountedFrom]);
 
   // Poll rewind capability on prompt count change until engine writes transcript.
   const [rewind, setRewind] = useState(null);
@@ -622,6 +621,7 @@ export const AiMessagesList = memo(function AiMessagesList({
     isAtBottomRef.current = false;
     setVisibleBytes((b) => Math.max(b, bytes + 1));
     setTopId(targetId);
+    setFillId(null);
   }, [sessionId, onLoadOlder, scrollToPromptNode]);
 
   useLayoutEffect(() => {
@@ -629,43 +629,65 @@ export const AiMessagesList = memo(function AiMessagesList({
     if (id && scrollToPromptNode(id, "auto")) pendingJumpRef.current = null;
   }, [visibleBytes, topId, hiddenCount, scrollToPromptNode]);
 
-  const turns = useMemo(() => {
-    const out = [];
-    for (const m of visibleMessages) {
-      if (m.role === "user" || out.length === 0) out.push({ key: m.id, messages: [m] });
-      else out[out.length - 1].messages.push(m);
-    }
-    return out;
-  }, [visibleMessages]);
+  const turnKeysRef = useRef(undefined);
+  const { turns, keys: turnKeys } = useMemo(() => groupTurns(visibleMessages, turnKeysRef.current), [visibleMessages]);
+  useLayoutEffect(() => { turnKeysRef.current = turnKeys; }, [turnKeys]);
 
   // Pictures are only worth their bytes in the last few turns; older ones stay text.
   const imagesFromTurn = Math.max(0, turns.length - RECENT_IMAGE_TURNS);
 
-  // Preserve scroll position across prepend by anchoring to top visible node before await.
+  // Latest list position for callbacks that outlive the render that made them.
+  const fillRef = useRef(null);
+  useLayoutEffect(() => { fillRef.current = { messages, mountedFrom, hiddenCount, nextTopId }; });
+
+  // Remember what is on screen so the commit that adds messages above can put it back.
+  const armAnchor = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const reading = Date.now() - userInputAtRef.current < USER_SCROLL_INTENT_MS;
+    anchorRef.current = {
+      ...anchorFrom(scrollBox(el, 0)),
+      nodes: anchorNodes(el),
+      // Reader-requested paging keeps the place; only open-time paging stays on the tail.
+      atBottom: autoFillRef.current && !reading && isAtBottomRef.current
+    };
+  }, []);
+
   const handleLoadMore = useCallback(async ({ auto = false } = {}) => {
     const el = scrollRef.current;
     const now = Date.now();
+    if (filling) return;
     if (!auto && now - pageAtRef.current < PAGE_COOLDOWN_MS) return;
     pageAtRef.current = now;
-    // Read anchor node through ref to avoid recreating callback on every streamed token.
-    const node = topRef.current;
     const diagBefore = { hiddenCount, hasOlder, scrollTop: el?.scrollTop ?? 0, scrollHeight: el?.scrollHeight ?? 0 };
-    const before = node ? anchorFrom(measure(el, node)) : null;
     // Expand in-RAM window first; fetch from host only when top is reached.
     let fetched = null;
     if (hiddenCount === 0 && hasOlder) fetched = await onLoadOlder?.();
     termLog("ai-page", "loadMore", { ...diagBefore, fetched });
-    // Measured after the fetch: a reader who scrolled up while the host answered keeps
-    // that place. Reading the tail verdict before the await yanked them back to the bottom.
-    const a = node?.isConnected ? anchorFrom(measure(el, node)) : before;
-    const reading = Date.now() - userInputAtRef.current < USER_SCROLL_INTENT_MS;
-    // User-requested paging preserves position; only auto open-time paging pins tail.
-    const pending = a ? { ...a, atBottom: auto && !reading && isAtBottomRef.current, node } : null;
-    // Arm anchor correction to be applied on layout effect commit.
-    anchorRef.current = pending;
+    autoFillRef.current = auto;
+    // The window widens at once, but the list keeps starting where it does now and fills upward.
+    setFillId(fillRef.current?.nextTopId ?? null);
     setTopId(null);
     setVisibleBytes((b) => b + PAGE_BUDGET_BYTES);
-  }, [hiddenCount, hasOlder, onLoadOlder]);
+  }, [filling, hiddenCount, hasOlder, onLoadOlder]);
+
+  // One step per frame until the list reaches the window's top.
+  useEffect(() => {
+    if (!filling) return;
+    const step = () => {
+      const { messages: log, mountedFrom: from, hiddenCount: goal } = fillRef.current;
+      armAnchor();
+      // Committed inside the frame, so no scroll slips in between the reading and the correction.
+      flushSync(() => setFillId(log[nextMountIndex(log, from, goal)]?.id ?? null));
+    };
+    // A hidden tab runs no frames, but the list must still be complete when it returns.
+    if (document.hidden) {
+      const timer = setTimeout(step, 0);
+      return () => clearTimeout(timer);
+    }
+    const raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [filling, fillId, armAnchor]);
 
   // Apply scroll correction before paint via useLayoutEffect to prevent visible jumps.
   useLayoutEffect(() => {
@@ -673,13 +695,16 @@ export const AiMessagesList = memo(function AiMessagesList({
     const anchor = anchorRef.current;
     if (!el || !anchor) return;
     anchorRef.current = null;
-    const target = anchoredScrollTop(anchor, measure(el, anchor.node) || {});
+    const kept = anchor.nodes.find((n) => n.node.isConnected);
+    const target = kept || anchor.atBottom
+      ? anchoredScrollTop({ ...anchor, nodeTop: kept?.nodeTop ?? 0 }, scrollBox(el, kept ? contentTop(el, kept.node) : 0))
+      : null;
     if (target != null) el.scrollTop = target;
     // Sync scroll flags immediately so onScroll does not fight the corrected position.
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     isAtBottomRef.current = distance < 8;
     setShowScrollBottom(distance > 140);
-  }, [visibleBytes, topId]);
+  }, [fillId]);
 
   // Auto-page older turns if initial hydrate landed mid-turn, bounded by MAX_AUTO_PAGES.
   // Each page goes out through a timeout: paging straight off the effect chained ~2 commits
@@ -692,13 +717,13 @@ export const AiMessagesList = memo(function AiMessagesList({
     if (hydrating || !synced) return;
     // Only auto-page if user is still at bottom to avoid fighting scroll-up.
     if (!isAtBottomRef.current) return;
-    if (!opensMidTurn(messages, hiddenCount, hasOlder)) return;
+    if (filling || !opensMidTurn(messages, hiddenCount, hasOlder)) return;
     const timer = setTimeout(() => {
       paged.n += 1;
       handleLoadMore({ auto: true });
     }, 0);
     return () => clearTimeout(timer);
-  }, [sessionId, messages, hiddenCount, hasOlder, hydrating, synced, handleLoadMore]);
+  }, [sessionId, messages, hiddenCount, hasOlder, hydrating, synced, filling, handleLoadMore]);
 
   const handleScroll = useCallback(() => {
     if (scrollTimerRef.current) return;
@@ -781,9 +806,6 @@ export const AiMessagesList = memo(function AiMessagesList({
       if (el.clientHeight > 0) savePlace(sessionId, { ...windowRef.current, atBottom: isAtBottomRef.current, ...readPlace(el) });
     };
   }, [sessionId, place]);
-
-  // Stable ref callback tracks slot 0 element for scroll anchoring.
-  const slot0Ref = useCallback((n) => { topRef.current = n; }, []);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -903,7 +925,7 @@ export const AiMessagesList = memo(function AiMessagesList({
         onScroll={handleScroll}
         className={`ai-conversation flex-1 min-h-0 overflow-y-auto px-3 @2xl:px-6 py-4 space-y-4 custom-scrollbar relative `}
       >
-        {(hiddenCount > 0 || hasOlder) && <div ref={sentinelRef} aria-hidden="true" className="h-px" />}
+        {(filling || hiddenCount > 0 || hasOlder) && <div ref={sentinelRef} aria-hidden="true" className="h-px" />}
         {messages.length === 0 ? (
           // Show loading until host answers hydrate, avoiding false empty state.
           synced ? (
@@ -921,7 +943,7 @@ export const AiMessagesList = memo(function AiMessagesList({
           )
         ) : (
           <>
-            {(hiddenCount > 0 || hasOlder) && (
+            {(filling || hiddenCount > 0 || hasOlder) && (
               <button
                 type="button"
                 onClick={() => { vibrate(); handleLoadMore(); }}
@@ -932,39 +954,27 @@ export const AiMessagesList = memo(function AiMessagesList({
             )}
             {turns.map((turn, turnIdx) => {
               const [first, ...rest] = turn.messages;
-              // Slot 0 is the anchor for prepending older pages.
-              if (first.role !== "user") {
-                return (
-                  <div key={turn.key} ref={turnIdx === 0 ? slot0Ref : undefined} data-turn-key={turn.key}>
-                    <AiTurn
-                      messages={turn.messages}
+              // A window can open mid-turn, with no prompt bubble yet; same shape, so the turn stays mounted when it arrives.
+              const prompt = first.role === "user" ? first : null;
+              return (
+                <div key={turn.key} data-turn-key={turn.key} data-prompt-id={prompt?.id}>
+                  {prompt && (
+                    <MessageBubble
+                      message={prompt}
                       engine={engine}
                       workspacePath={workspacePath}
                       onResolvePermission={onResolvePermission}
-                      isLive={isLiveTurn(turn)}
+                      onRewind={onRewind}
+                      onPreviewRewind={onPreviewRewind}
+                      onCutLocal={onCutLocal}
+                      rewindIndex={rewindIndex.get(prompt.id)}
+                      canRewind={canRewind}
+                      onFork={onFork}
                       fileBus={fileBus}
-                      showImages={turnIdx >= imagesFromTurn}
                     />
-                  </div>
-                );
-              }
-              return (
-                <div key={turn.key} ref={turnIdx === 0 ? slot0Ref : undefined} data-turn-key={turn.key} data-prompt-id={first.id}>
-                  <MessageBubble
-                    message={first}
-                    engine={engine}
-                    workspacePath={workspacePath}
-                    onResolvePermission={onResolvePermission}
-                    onRewind={onRewind}
-                    onPreviewRewind={onPreviewRewind}
-                    onCutLocal={onCutLocal}
-                    rewindIndex={rewindIndex.get(first.id)}
-                    canRewind={canRewind}
-                    onFork={onFork}
-                    fileBus={fileBus}
-                  />
+                  )}
                   <AiTurn
-                    messages={rest}
+                    messages={prompt ? rest : turn.messages}
                     engine={engine}
                     workspacePath={workspacePath}
                     onResolvePermission={onResolvePermission}
@@ -972,7 +982,7 @@ export const AiMessagesList = memo(function AiMessagesList({
                     fileBus={fileBus}
                     showImages={turnIdx >= imagesFromTurn}
                   />
-                  {!isLiveTurn(turn) && <PromptUsageLine usage={promptUsageFromEnd(usage, rewindIndex.get(first.id))} />}
+                  {prompt && !isLiveTurn(turn) && <PromptUsageLine usage={promptUsageFromEnd(usage, rewindIndex.get(prompt.id))} />}
                 </div>
               );
             })}

@@ -127,9 +127,10 @@ export function splitTurnBlocks(rows = [], windowSize = 6, { deferred = false } 
       blocks.push({ type: "row", row });
     }
   }
+  // Keys follow the rows, not their position: older rows arriving above must not redraw the rest.
   return blocks.map((b, i) => {
-    if (b.type !== "steps") return { ...b, key: `r${i}`, deferred };
+    if (b.type !== "steps") return { ...b, key: `r-${b.row.id}`, deferred };
     const hidden = b.rows.length > windowSize + 1 ? b.rows.length - windowSize : 0;
-    return { type: "steps", key: `s${i}`, rows: b.rows, hidden, deferred };
+    return { type: "steps", key: `s-${i ? blocks[i - 1].row.id : "top"}`, rows: b.rows, hidden, deferred };
   });
 }
