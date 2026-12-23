@@ -1,5 +1,6 @@
 import { SIGNALING_CONFIG, SIGNALING_ERRORS, ADAPTER_STATE } from "@/shared/constants/transport";
 import { WORKER_API, CONNECT_TIMEOUT_MS } from "@/shared/constants/API";
+import { freshAuth } from "../adapters/freshAuth";
 import { debugLog } from "@/shared/utils/debugLog";
 import { termLog } from "@/shared/utils/termLog";
 
@@ -104,7 +105,6 @@ export function flushSigBuffer(pm) {
  * host's pinned key (or none is held) — never as plain text. */
 export async function canDialStoredUrl(pm) {
   if (!pm._auth.tunnelUrl) return false;
-  const { freshAuth } = await import("../adapters/freshAuth");
   const auth = await freshAuth({ apiKey: pm._auth.apiKey, tempKey: pm._auth.tempKey || null }, "tunnel");
   return !auth.keyTail;
 }
