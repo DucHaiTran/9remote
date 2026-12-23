@@ -111,6 +111,6 @@ export function handleRtcStateChange(pm, state) {
     // (disconnect resolves them) or their own timeout when no stream is active.
     // RTC died → retry RTC via DO signaling (STUN again). Only after maxAttempts
     // of repeated failure does the tunnel (ws) own the session permanently.
-    pm._scheduleRtcRestart("rtc-closed");
+    if (!pm._rtcReplacing) pm._scheduleRtcRestart("rtc-closed");
   }
 }

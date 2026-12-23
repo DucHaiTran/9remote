@@ -2,6 +2,7 @@ import { loadNative } from "./nativeSelfHeal.js";
 import { BaseProtocol } from "./BaseProtocol.js";
 import { encode, decode, decodeFrame, encodeFragments, createReassembler } from "./codec.js";
 import { ADAPTER_STATE, CHANNELS, CONTROL_RTC_MAX_BYTES, FILE_TRANSFER, RTC_HEARTBEAT_INTERVAL_MS, RTC_HEARTBEAT_TIMEOUT_MS, RTC_LIVENESS_GATE_MS } from "../lib/transportConstants.js";
+import { createCandidateQueue, fits, offerUfrag } from "./iceCandidates.js";
 import { REMOTE_CONFIG } from "../features/remote/REMOTE_CONFIG.js";
 import { MOBILE_DC } from "../features/mobile/constants.js";
 import { resolveCandidate } from "../lib/mdnsResolver.js";
@@ -38,6 +39,8 @@ let _cachedTurnServers = null;
 let _cachedTurnExpiresAt = 0;
 const TURN_CACHE_TTL_MS = 23 * 60 * 60 * 1000;
 const TURN_FETCH_TIMEOUT_MS = 3000;
+// A stalled link delivers every offer queued behind it at once; only the last one still has a client behind it.
+const OFFER_SETTLE_MS = 20;
 
 async function fetchTurnIceServers(turnApiUrl, apiKey) {
   if (_cachedTurnServers && Date.now() < _cachedTurnExpiresAt) {
@@ -94,10 +97,14 @@ export class WebRtcProtocol extends BaseProtocol {
     this._dcBinary = null;
     this._dcFile = null;
     this._dcMobile = null;
+    this._dcBrowser = null;
     this._iceServers = DEFAULT_ICE;
     this._refreshTimer = null;
     this._remoteSet = false;
-    this._pendingCandidates = [];
+    this._candidates = createCandidateQueue();
+    this._remoteUfrag = null;
+    this._offerSeq = 0;      // newest offer received; older ones are not answered
+    this._offerTimer = null;
     this._signaling = null;
     this._iceGraceTimer = null;
     this._answerTimer = null;
@@ -145,6 +152,7 @@ export class WebRtcProtocol extends BaseProtocol {
   disconnect() {
     this._closed = true; // stops an in-flight TURN refresh from re-arming
     clearTimeout(this._refreshTimer);
+    clearTimeout(this._offerTimer);
     this._signaling?.off?.();
     this._signaling = null;
     this._cleanupPeer();
@@ -236,16 +244,21 @@ export class WebRtcProtocol extends BaseProtocol {
       // The client says why it rebuilt its peer — the only trace of a reconnect storm's cause.
       const why = typeof msg.why === "string" ? msg.why.replace(/[^\x20-\x7e]/g, "").slice(0, 160) : "";
       if (why) logger.info(`[rtc] offer from=${String(msg.from || "?").slice(-12)} why=${why}`);
+      const seq = ++this._offerSeq;
       if (this._turnPromise) {
         try { await this._turnPromise; } catch {}
       }
-      this._processOffer(msg.sdp, rtcCfg);
+      if (seq !== this._offerSeq || this._closed) return;
+      clearTimeout(this._offerTimer);
+      this._offerTimer = setTimeout(() => {
+        this._offerTimer = null;
+        this._processOffer(msg.sdp, rtcCfg).catch((err) => logger.warn(`offer failed: ${err.message}`));
+      }, OFFER_SETTLE_MS);
     } else if (msg.type === "ice") {
-      if (!this._remoteSet || !this._pc) {
-        this._pendingCandidates.push({ candidate: msg.candidate, mid: msg.mid || "0" });
-        return;
-      }
-      this._addRemoteCandidate(msg.candidate, msg.mid || "0");
+      const item = { candidate: msg.candidate, mid: msg.mid || "0", ufrag: typeof msg.ufrag === "string" ? msg.ufrag : null };
+      const forThisPeer = this._remoteSet && !this._offerTimer && fits(item, this._remoteUfrag);
+      if (!forThisPeer) { this._candidates.hold(item); return; }
+      this._addRemoteCandidate(item.candidate, item.mid);
     } else if (msg.type === "error") {
       logger.warn(`remote signaling error: ${msg.message || "unknown"}`);
     }
@@ -253,44 +266,46 @@ export class WebRtcProtocol extends BaseProtocol {
 
   // Resolve .local mDNS hostnames to IP before adding (browser hides LAN IP)
   async _addRemoteCandidate(candidate, mid) {
+    const pc = this._pc;
     try {
       // Empty candidate marks end-of-candidates.
-      if (!candidate) { this._pc?.addRemoteCandidate("", mid); return; }
+      if (!candidate) { pc?.addRemoteCandidate("", mid); return; }
       const resolved = await resolveCandidate(candidate);
-      if (!resolved || !this._pc) return;
-      this._pc.addRemoteCandidate(resolved, mid);
+      // The peer may have been closed or replaced while the name was looked up.
+      if (!resolved || !pc || this._pc !== pc) return;
+      pc.addRemoteCandidate(resolved, mid);
     } catch (err) { logger.error(`addRemoteCandidate: ${err.message}`); }
   }
 
+  // The peer is gone: let go of it at once, so late candidates and timers cannot touch it.
+  _peerClosed() {
+    this._cleanupPeer();
+    this._setState(ADAPTER_STATE.closed);
+  }
+
   _createPeer(rtcCfg) {
-    if (this._pc) logger.warn(`peer recreate while live (state=${this._state}, peer=${String(this._ctx?.auth?.peerId || this._ctx?.auth?.socketId || "?").slice(-12)}) — reconnect race`);
-    try { this._pc?.close(); } catch {}
-    this._pc = null;
-    this._dcControl = null;
-    this._lastInboundAt = 0; // stale proof must not survive a peer swap
-    this._dcBinary = null;
-    this._dcFile = null;
-    this._dcMobile = null;
-    this._remoteSet = false;
-    this._lastMid = null;
-    this.typeDetail = "dc-stun";
-    // Do not clear _pendingCandidates here; flushed after setRemoteDescription.
-    if (this._iceGraceTimer) { clearTimeout(this._iceGraceTimer); this._iceGraceTimer = null; }
-    if (this._answerTimer) { clearTimeout(this._answerTimer); this._answerTimer = null; }
+    // The client only offers again after dropping its own end, so the old lane is dead even if it looks open.
+    if (this._pc) {
+      logger.info(`client replaced its peer (state=${this._state}, peer=${String(this._ctx?.auth?.peerId || this._ctx?.auth?.socketId || "?").slice(-12)})`);
+      this._peerClosed();
+    }
 
     const socketId = this._ctx?.auth?.socketId || "anon";
     const { PeerConnection } = nodeDataChannel();
     const pc = new PeerConnection(`peer-${socketId}`, { iceServers: this._iceServers });
+    this._pc = pc;
+    // Native events arrive late; those of a replaced peer must not touch the current one.
+    const current = () => this._pc === pc;
 
     // ICE lifecycle — close on real death; grace-debounce transient "disconnected"
     this._pcState = "new";
     pc.onStateChange((state) => {
+      if (!current()) return;
       const prev = this._pcState;
       this._pcState = state;
       logger.debug(`peer ${prev}→${state}`);
       if (state === "failed" || state === "closed") {
-        if (this._iceGraceTimer) { clearTimeout(this._iceGraceTimer); this._iceGraceTimer = null; }
-        this._setState(ADAPTER_STATE.closed);
+        this._peerClosed();
       } else if (state === "disconnected") {
         if (this._iceGraceTimer) return;
         logger.debug(`peer disconnected → grace ${REMOTE_CONFIG.webrtc.iceDisconnectGraceMs}ms before closing`);
@@ -298,7 +313,7 @@ export class WebRtcProtocol extends BaseProtocol {
           this._iceGraceTimer = null;
           if (this._pcState === "connected") { logger.debug("peer recovered inside grace"); return; }
           logger.debug(`peer still ${this._pcState} after grace → closed`);
-          this._setState(ADAPTER_STATE.closed);
+          this._peerClosed();
         }, REMOTE_CONFIG.webrtc.iceDisconnectGraceMs);
       } else if (state === "connected") {
         if (this._iceGraceTimer) { clearTimeout(this._iceGraceTimer); this._iceGraceTimer = null; }
@@ -316,18 +331,20 @@ export class WebRtcProtocol extends BaseProtocol {
         // Adapter is open once control and binary channels are established.
         if (this._dcControl && this._dcBinary) this._setState(ADAPTER_STATE.open);
       };
-      dc.onOpen(() => { logger.debug(`DC[${label}] open`); setOpen(); });
+      dc.onOpen(() => { if (!current()) return; logger.debug(`DC[${label}] open`); setOpen(); });
       dc.onClosed(() => {
+        if (!current()) return;
         logger.debug(`DC[${label}] closed`);
         if (label === "control") { this._stopHeartbeat(); this._dcControl = null; }
         if (label === "binary") this._dcBinary = null;
         if (label === "file") this._dcFile = null;
         if (label === "mobile") this._dcMobile = null;
         if (label === "browser") this._dcBrowser = null;
-        if (!this._dcControl && !this._dcBinary) this._setState(ADAPTER_STATE.closed);
+        if (!this._dcControl && !this._dcBinary) this._peerClosed();
       });
       dc.onError((err) => logger.error(`DC[${label}] error: ${err?.message || err}`));
       dc.onMessage((data) => {
+        if (!current()) return;
         if (label === "file") {
           this._emit("binary", { channel: "file", buffer: data, source: "rtc" });
           return;
@@ -360,19 +377,19 @@ export class WebRtcProtocol extends BaseProtocol {
         catch (err) { logger.error(`handler error event=${parsed.event}: ${err.message}`); }
       });
     });
-
-    this._pc = pc;
+    return pc;
   }
 
   _processOffer(sdp, rtcCfg) {
-    this._createPeer(rtcCfg);
+    const pc = this._createPeer(rtcCfg);
+    const current = () => this._pc === pc;
     let settled = false;
     const clearAnswerTimer = () => {
       if (this._answerTimer) { clearTimeout(this._answerTimer); this._answerTimer = null; }
     };
     return new Promise((resolve, reject) => {
-      this._pc.onLocalDescription((answerSdp, type) => {
-        if (type !== "answer" || settled) return;
+      pc.onLocalDescription((answerSdp, type) => {
+        if (type !== "answer" || settled || !current()) return;
         settled = true;
         clearAnswerTimer();
         // Sign SDP answer with host key to allow client-side peer verification.
@@ -385,32 +402,32 @@ export class WebRtcProtocol extends BaseProtocol {
         });
         resolve();
       });
-      this._pc.onLocalCandidate((candidate, mid) => {
+      pc.onLocalCandidate((candidate, mid) => {
+        if (!current()) return;
         this._lastMid = mid;
         if (candidate) this._signaling?.send?.({ type: "ice", candidate, mid });
       });
       // Signal end-of-candidates on complete gathering state change.
-      this._pc.onGatheringStateChange?.((state) => {
-        if (state !== "complete") return;
+      pc.onGatheringStateChange?.((state) => {
+        if (state !== "complete" || !current()) return;
         this._signaling?.send?.({ type: "ice", candidate: "", mid: this._lastMid || "0" });
       });
       try {
-        this._pc.setRemoteDescription(sdp, "offer");
+        pc.setRemoteDescription(sdp, "offer");
         this._remoteSet = true;
-        for (const { candidate, mid } of this._pendingCandidates) {
-          this._addRemoteCandidate(candidate, mid);
-        }
-        this._pendingCandidates = [];
-        this._pc.setLocalDescription();
+        this._remoteUfrag = offerUfrag(sdp);
+        for (const { candidate, mid } of this._candidates.take(this._remoteUfrag)) this._addRemoteCandidate(candidate, mid);
+        pc.setLocalDescription();
       } catch (err) {
         if (!settled) { settled = true; clearAnswerTimer(); }
         this._signaling?.send?.({ type: "error", message: err.message });
+        this._peerClosed();
         reject(err);
         return;
       }
       const timeout = rtcCfg?.answerTimeout || 10000;
       this._answerTimer = setTimeout(() => {
-        if (settled) return;
+        if (settled || !current()) return;
         settled = true;
         this._answerTimer = null;
         logger.warn(`Answer timeout (no local description within ${timeout}ms)`);
@@ -428,6 +445,12 @@ export class WebRtcProtocol extends BaseProtocol {
     this._dcControl = null;
     this._dcBinary = null;
     this._dcFile = null;
+    this._dcMobile = null;
+    this._dcBrowser = null;
+    this._remoteSet = false;
+    this._remoteUfrag = null;
+    this._lastMid = null;
+    this._lastInboundAt = 0; // stale proof must not survive a peer swap
     this.typeDetail = "dc-stun";
     // Reset reassembler so stale fragments do not corrupt next peer's messages.
     this._reassemble = createReassembler();
@@ -471,8 +494,7 @@ export class WebRtcProtocol extends BaseProtocol {
       const silent = Date.now() - this._hbLastPong;
       if (silent > RTC_HEARTBEAT_TIMEOUT_MS) {
         logger.warn(`heartbeat: no pong for ${silent}ms → closing stalled peer`);
-        this._stopHeartbeat();
-        try { this._pc?.close(); } catch {}
+        this._peerClosed();
         return;
       }
       try { dc.sendMessage(encode({ event: "__ping", args: [Date.now()] })); }

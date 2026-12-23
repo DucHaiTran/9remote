@@ -19,6 +19,8 @@ let _workerFailures = 0;
 
 const TURN_CACHE_KEY = "9remote_turn_cache";
 const TURN_CACHE_TTL_MS = 23 * 60 * 60 * 1000;
+const TURN_FETCH_TIMEOUT_MS = 4000;
+const UFRAG_LINE = /^a=ice-ufrag:(\S+)/m;
 
 async function getCachedTurnServers(turnApiUrl, apiKey) {
   const cacheKey = `${TURN_CACHE_KEY}_${apiKey?.slice(0, 12) || "anon"}`;
@@ -35,7 +37,7 @@ async function getCachedTurnServers(turnApiUrl, apiKey) {
   try {
     const resp = await fetch(turnApiUrl, {
       headers: { "X-API-Key": apiKey },
-      signal: AbortSignal.timeout(4000)
+      signal: AbortSignal.timeout(TURN_FETCH_TIMEOUT_MS)
     });
     if (resp.ok) {
       const data = await resp.json();
@@ -107,6 +109,7 @@ export class WebRtcProtocol extends BaseProtocol {
     this._dcBinary = null;
     this._dcFile = null;
     this._dcMobile = null;
+    this._dcBrowser = null;
     this._typeDetail = "dc-stun";
     // NAT classification state for natVerdict.
     this._localCandidateTypes = new Set();
@@ -167,14 +170,11 @@ export class WebRtcProtocol extends BaseProtocol {
     this._remoteGatheringDone = false;
     this._setState(ADAPTER_STATE.connecting);
     this.connectingSince = Date.now();
-    this.connectDeadline = this.connectingSince + RTC_CONNECT_TIMEOUT_MS;
-    // Failover to PM retry if offer dropped before agent joined.
-    clearTimeout(this._connectTimer);
-    this._connectTimer = setTimeout(() => {
-      if (this._state === ADAPTER_STATE.open) return;
-      debugLog("transport", `[rtc] connect timeout (${RTC_CONNECT_TIMEOUT_MS}ms, state=${this._state}) → close + retry`);
-      this._closePeer(`connect-timeout (state=${this._state})`);
-    }, RTC_CONNECT_TIMEOUT_MS);
+    this._armConnectTimeout(TURN_FETCH_TIMEOUT_MS + RTC_CONNECT_TIMEOUT_MS);
+    // A teardown while the steps below wait must stop them: a discarded adapter that carries on
+    // takes over the signaling handler and offers a peer nobody uses.
+    const attempt = this._attempt;
+    const abandoned = () => this._attempt !== attempt;
 
     // Multiple STUN servers provide redundant CGNAT mappings for mobile carriers.
     let iceServers = [
@@ -193,8 +193,10 @@ export class WebRtcProtocol extends BaseProtocol {
       iceServers = ctx.iceServers;
     } else if (this._useTurn) {
       const turnServers = await getCachedTurnServers(API_ENDPOINTS.turnCredentials, ctx.auth?.apiKey);
+      if (abandoned()) return;
       if (turnServers?.length) iceServers = turnServers;
     }
+    this._armConnectTimeout(RTC_CONNECT_TIMEOUT_MS);
 
     const pc = new RTCPeerConnection({
       iceServers,
@@ -336,7 +338,7 @@ export class WebRtcProtocol extends BaseProtocol {
     pc.onicecandidate = ({ candidate }) => {
       // null candidate signals gathering complete.
       if (!candidate) {
-        this._sendSignaling({ type: "ice", candidate: "", mid: this._lastMid || "0" });
+        this._sendIce("", this._lastMid || "0");
         return;
       }
       this._lastMid = candidate.sdpMid;
@@ -344,7 +346,7 @@ export class WebRtcProtocol extends BaseProtocol {
       if (m) this._localCandidateTypes.add(m[1]);
       const srflx = publicIpOf(candidate.candidate);
       if (srflx) this._emit("netFingerprint", srflx);
-      this._sendSignaling({ type: "ice", candidate: candidate.candidate, mid: candidate.sdpMid });
+      this._sendIce(candidate.candidate, candidate.sdpMid);
     };
 
     pc.oniceconnectionstatechange = () => {
@@ -366,14 +368,28 @@ export class WebRtcProtocol extends BaseProtocol {
 
     try {
       const offer = await pc.createOffer();
+      if (abandoned()) return;
       await pc.setLocalDescription(offer);
+      if (abandoned()) return;
       debugLog("transport", "[rtc] offer sent");
       termLog("switch", "rtc offer sent");
       this._sendSignaling({ type: "offer", sdp: offer.sdp, useTurn: this._useTurn, why: this.why || null });
     } catch (err) {
+      if (abandoned()) return;
       console.error("[rtc] createOffer error:", err.message);
       this._closePeer(`create-offer:${err.message}`);
     }
+  }
+
+  // Failover to PM retry if offer dropped before agent joined.
+  _armConnectTimeout(ms) {
+    clearTimeout(this._connectTimer);
+    this.connectDeadline = Date.now() + ms;
+    this._connectTimer = setTimeout(() => {
+      if (this._state === ADAPTER_STATE.open) return;
+      debugLog("transport", `[rtc] connect timeout (${ms}ms, state=${this._state}) → close + retry`);
+      this._closePeer(`connect-timeout (state=${this._state})`);
+    }, ms);
   }
 
   // Deliberate teardown — drops signaling so adapter cannot be revived without connect().
@@ -543,6 +559,12 @@ export class WebRtcProtocol extends BaseProtocol {
     this._deadPathTimer = null;
   }
 
+  // `ufrag` names the offer this candidate belongs to; the host may still be on an older one.
+  _sendIce(candidate, mid) {
+    const ufrag = UFRAG_LINE.exec(this._pc?.localDescription?.sdp || "")?.[1];
+    this._sendSignaling({ type: "ice", candidate, mid, ...(ufrag ? { ufrag } : null) });
+  }
+
   _sendSignaling(msg) {
     this._signaling?.send?.(msg);
   }
@@ -694,11 +716,12 @@ export class WebRtcProtocol extends BaseProtocol {
   }
 
   _cleanupPeer() {
+    this._attempt = (this._attempt || 0) + 1;
     clearTimeout(this._connectTimer);
     this._connectTimer = null;
     this._stopDeadPathWatch();
     if (this._hbTimer) { clearInterval(this._hbTimer); this._hbTimer = null; }
-    for (const dc of [this._dcControl, this._dcBinary, this._dcFile, this._dcMobile]) {
+    for (const dc of [this._dcControl, this._dcBinary, this._dcFile, this._dcMobile, this._dcBrowser]) {
       if (!dc) continue;
       dc.onopen = null; dc.onclose = null; dc.onerror = null; dc.onmessage = null;
       try { dc.close(); } catch {}
@@ -707,6 +730,7 @@ export class WebRtcProtocol extends BaseProtocol {
     this._dcBinary = null;
     this._dcFile = null;
     this._dcMobile = null;
+    this._dcBrowser = null;
     this._dcStallCount = 0;
     this._dcStallSince = 0;
     this._dcPrevQueued = 0;
